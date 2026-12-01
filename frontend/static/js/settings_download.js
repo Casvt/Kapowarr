@@ -3,6 +3,7 @@ function fillSettings(api_key) {
 	.then(json => {
 		document.querySelector('#download-folder-input').value = json.result.download_folder;
 		document.querySelector('#concurrent-direct-downloads-input').value = json.result.concurrent_direct_downloads;
+		document.querySelector('#concurrent-external-downloads-input').value = json.result.concurrent_external_downloads;
 		document.querySelector('#download-timeout-input').value = ((json.result.failing_download_timeout || 0) / 60) || '';
 		document.querySelector('#seeding-handling-input').value = json.result.seeding_handling;
 		document.querySelector('#delete-downloads-input').checked = json.result.delete_completed_downloads;
@@ -14,7 +15,8 @@ function saveSettings(api_key) {
 	document.querySelector('#download-folder-input').classList.remove('error-input');
 	const data = {
 		'download_folder': document.querySelector('#download-folder-input').value,
-		'concurrent_direct_downloads': parseInt(document.querySelector('#concurrent-direct-downloads-input').value),
+		'concurrent_direct_downloads': parseInt(document.querySelector('#concurrent-direct-downloads-input').value || 0),
+		'concurrent_external_downloads': parseInt(document.querySelector('#concurrent-external-downloads-input').value || 0),
 		'failing_download_timeout': parseInt(document.querySelector('#download-timeout-input').value || 0) * 60,
 		'seeding_handling': document.querySelector('#seeding-handling-input').value,
 		'delete_completed_downloads': document.querySelector('#delete-downloads-input').checked

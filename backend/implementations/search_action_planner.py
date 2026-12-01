@@ -17,7 +17,8 @@ class SearchActionPlanner:
         self,
         volume_data: VolumeData,
         issue_data: List[IssueData],
-        wanted_issues: List[int]
+        wanted_issues: List[int],
+        max_individual_issue_searches: Union[int, None] = None
     ) -> None:
         """Initialise the planner.
 
@@ -28,6 +29,10 @@ class SearchActionPlanner:
                 volume.
             wanted_issues (List[int]): The issue IDs of the issues that we want
                 search results for.
+            max_individual_issue_searches (Union[int, None], optional): Don't
+                search for issues individually after the volume search if more
+                than this amount of issues are still wanted.
+                Defaults to None.
         """
         self.volume_data = volume_data
         self.issue_data = {
@@ -35,6 +40,7 @@ class SearchActionPlanner:
             for issue in issue_data
         }
         self.wanted_issues = wanted_issues
+        self.max_individual_issue_searches = max_individual_issue_searches
 
         self.using_alt_title = False
         self.max_variations = 1
@@ -149,6 +155,14 @@ class SearchActionPlanner:
             if self.volume_phase:
                 # No volume queries left but still wanted issues. Search for
                 # each remaining issue individually.
+                if (
+                    self.max_individual_issue_searches is not None
+                    and len(self.wanted_issues)
+                        > self.max_individual_issue_searches
+                ):
+                    # Too many to search for separately
+                    return (SearchAction.STOP, self._build_keys())
+
                 self.volume_phase = False
                 self.current_issue = self.wanted_issues[0]
                 self.processed_issues.add(self.current_issue)

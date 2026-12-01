@@ -120,6 +120,12 @@ class PublicSettingsValues:
 
     download_folder: str = folder_path('temp_downloads')
     concurrent_direct_downloads: int = 1
+    "Max direct downloads (e.g. GetComics) at the same time. 0 is unlimited."
+    concurrent_external_downloads: int = 0
+    """
+    Max usenet/torrent downloads that are sent to the download client at the
+    same time. The rest waits in the queue of Kapowarr. 0 is unlimited.
+    """
     failing_download_timeout: int = 0
     seeding_handling: SeedingHandling = SeedingHandling.COPY
     delete_completed_downloads: bool = True
@@ -486,7 +492,9 @@ class Settings(metaclass=Singleton):
             ):
                 raise InvalidKeyValue(key, value)
 
-        elif key == 'concurrent_direct_downloads' and value <= 0:
+        elif key in (
+            'concurrent_direct_downloads', 'concurrent_external_downloads'
+        ) and value < 0:
             raise InvalidKeyValue(key, value)
 
         elif key == 'failing_download_timeout' and value < 0:

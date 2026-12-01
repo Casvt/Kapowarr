@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from os import listdir
 from os.path import basename, join
+from threading import Lock
 from time import sleep
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Tuple, Union
 
 from typing_extensions import assert_never
 
 from backend.base.custom_exceptions import (ClientNotWorking,
+                                            CredentialInvalid,
                                             DownloadLinkBroken,
                                             DownloadQueueEntryNotFound,
                                             DownloadQueueEntryUnmovable,
@@ -19,6 +21,7 @@ from backend.base.custom_exceptions import (ClientNotWorking,
 from backend.base.definitions import (BlocklistReason, Constants, Download,
                                       DownloadClientIdentifier,
                                       DownloadService, DownloadState,
+                                      DownloadType,
                                       EnqueuingDownloadFailureReason,
                                       ExternalDownload, SeedingHandling)
 from backend.base.files import create_folder, delete_file_folder
@@ -44,6 +47,12 @@ if TYPE_CHECKING:
 
 class DownloadHandler(metaclass=Singleton):
     queue: List[Download] = []
+
+    _queue_lock = Lock()
+    """
+    Held while deciding which downloads to start, as that's done from multiple
+    threads and a download must only be started once
+    """
 
     def __init__(self) -> None:
         """Setup the download handler"""
@@ -126,13 +135,12 @@ class DownloadHandler(metaclass=Singleton):
                 )
 
             else:
-                thread = Server().get_db_thread(
+                # Started by `_process_queue` once there's room
+                download.download_thread = Server().get_db_thread(
                     target=self.__run_external_download,
                     args=(download,),
                     name=f'ExternalDownloadThread-{download.id}'
                 )
-                download.download_thread = thread
-                thread.start()
 
             WebSocket().emit(AddedToQueueEvent(download))
         return downloads
@@ -413,11 +421,31 @@ class DownloadHandler(metaclass=Singleton):
             download (ExternalDownload): The external download to run.
                 One of the entries in self.queue.
         """
-        download.run()
-
         ws = WebSocket()
         status_event = QueueStatusEvent(download)
         seeding_handling = self.settings.sv.seeding_handling
+        if download.external_client.download_type != DownloadType.TORRENT:
+            # Seeding only exists for torrents
+            seeding_handling = SeedingHandling.COMPLETE
+
+        try:
+            download.run()
+
+        except DownloadLinkBroken:
+            download.state = DownloadState.FAILED_STATE
+            PostProcessor(download).perm_failed()
+            self.queue.remove(download)
+            ws.emit(RemovedFromQueueEvent(download))
+            self._process_queue()
+            return
+
+        except (ClientNotWorking, CredentialInvalid):
+            download.state = DownloadState.FAILED_STATE
+            PostProcessor(download).failed()
+            self.queue.remove(download)
+            ws.emit(RemovedFromQueueEvent(download))
+            self._process_queue()
+            return
 
         if seeding_handling == SeedingHandling.COMPLETE:
             pp = PostProcessorTorrentsComplete(download)
@@ -476,6 +504,8 @@ class DownloadHandler(metaclass=Singleton):
                 )
 
         ws.emit(RemovedFromQueueEvent(download))
+        # A slot became free for the next download
+        self._process_queue()
         return
 
     # region Queue Management
@@ -509,30 +539,52 @@ class DownloadHandler(metaclass=Singleton):
 
     def _process_queue(self) -> None:
         """
-        Handle the queue. In the case that there is something in the queue
-        and not the max amount of downloads are active, start a download.
-        This can safely be called at any point in time and with the queue in
-        any state.
+        Handle the queue. Start queued downloads while the max amount of
+        active downloads isn't reached. Direct downloads and external
+        (usenet/torrent) downloads have separate limits, where 0 means
+        unlimited. This can safely be called at any point in time, from any
+        thread and with the queue in any state.
         """
-        active_downloads = 0
-        max_downloads = self.settings.sv.concurrent_direct_downloads
-        for download in self.queue:
-            if isinstance(download, ExternalDownload):
-                continue
+        with self._queue_lock:
+            max_direct = self.settings.sv.concurrent_direct_downloads
+            max_external = self.settings.sv.concurrent_external_downloads
+            active_direct = 0
+            active_external = 0
 
-            if download.state == DownloadState.DOWNLOADING_STATE:
-                active_downloads += 1
+            for download in list(self.queue):
+                thread = download.download_thread
+                if thread is None:
+                    continue
+                started = thread.ident is not None
 
-            elif (
-                download.state == DownloadState.QUEUED_STATE
-                and active_downloads < max_downloads
-            ):
-                if download.download_thread is not None:
-                    download.download_thread.start()
-                active_downloads += 1
+                if isinstance(download, ExternalDownload):
+                    # Active from the moment it's handed to the client until
+                    # it's removed from the queue
+                    if started:
+                        active_external += 1
 
-            if active_downloads >= max_downloads:
-                break
+                    elif (
+                        download.state == DownloadState.QUEUED_STATE
+                        and (max_external == 0 or active_external < max_external)
+                    ):
+                        thread.start()
+                        active_external += 1
+                    continue
+
+                if (
+                    download.state == DownloadState.DOWNLOADING_STATE
+                    or (started and download.state == DownloadState.QUEUED_STATE)
+                ):
+                    # Downloading, or just started
+                    active_direct += 1
+
+                elif (
+                    download.state == DownloadState.QUEUED_STATE
+                    and not started
+                    and (max_direct == 0 or active_direct < max_direct)
+                ):
+                    thread.start()
+                    active_direct += 1
 
         return
 
@@ -618,22 +670,27 @@ class DownloadHandler(metaclass=Singleton):
         WebSocket().emit(QueueStatusEvent(download))
 
         if (
-            # DDL download
-            not isinstance(download, ExternalDownload)
-            and (
-                # Download was queued when we stopped it
-                prev_state == DownloadState.QUEUED_STATE
-                or
-                (
-                    # Download errored out without catching it
-                    prev_state == DownloadState.DOWNLOADING_STATE
-                    and not was_thread_running
+            # Waiting for a free slot, so there's no thread to clean up
+            download.download_thread.ident is None
+            or (
+                # DDL download
+                not isinstance(download, ExternalDownload)
+                and (
+                    # Download was queued when we stopped it
+                    prev_state == DownloadState.QUEUED_STATE
+                    or
+                    (
+                        # Download errored out without catching it
+                        prev_state == DownloadState.DOWNLOADING_STATE
+                        and not was_thread_running
+                    )
                 )
             )
         ):
             self.queue.remove(download)
             PostProcessor(download).canceled()
             WebSocket().emit(RemovedFromQueueEvent(download))
+            self._process_queue()
 
         if blocklist:
             add_to_blocklist(
@@ -678,7 +735,10 @@ class DownloadHandler(metaclass=Singleton):
             self.remove(download.id)
 
         for download in self.queue:
-            if download.download_thread is not None:
+            if (
+                download.download_thread is not None
+                and download.download_thread.ident is not None
+            ):
                 download.download_thread.join()
 
         get_db().execute(

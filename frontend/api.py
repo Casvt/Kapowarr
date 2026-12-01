@@ -571,6 +571,15 @@ def api_settings():
 
         settings.update(data, from_public=True)
 
+        if any(
+            s in data
+            for s in (
+                'concurrent_direct_downloads', 'concurrent_external_downloads'
+            )
+        ):
+            # A higher limit means waiting downloads can start now
+            DownloadHandler()._process_queue()
+
         if hosting_changes:
             Server().restart(StartType.RESTART_HOSTING_CHANGES)
         elif proxy_changes:
@@ -1569,7 +1578,8 @@ def api_external_clients():
                 'download_type', 'client_type',
                 'title', 'enabled',
                 'base_url',
-                'username', 'password', 'api_token'
+                'username', 'password', 'api_token',
+                'category', 'priority'
             )
         }
 
@@ -1638,7 +1648,8 @@ def api_external_client(id: int):
             k: data.get(k)
             for k in (
                 'title', 'enabled', 'base_url',
-                'username', 'password', 'api_token'
+                'username', 'password', 'api_token',
+                'category', 'priority'
             )
         }
         client.update_client(data)

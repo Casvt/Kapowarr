@@ -7,7 +7,8 @@ Search for volumes/issues and fetch metadata for them on ComicVine
 from asyncio import gather, run, sleep
 from json import JSONDecodeError
 from re import IGNORECASE, compile
-from typing import Any, AsyncGenerator, Dict, Iterable, List, Sequence, Union
+from typing import (Any, AsyncGenerator, Callable, Dict, Iterable, List,
+                    Sequence, Union)
 
 from aiohttp import ContentTypeError
 from aiohttp.client_exceptions import ClientError
@@ -522,12 +523,18 @@ class ComicVine:
 
     async def fetch_volumes(
         self,
-        cv_ids: Sequence[Union[str, int]]
+        cv_ids: Sequence[Union[str, int]],
+        want_cover: Callable[[VolumeMetadata], bool] = lambda v: True
     ) -> List[VolumeMetadata]:
         """Get the metadata of the volumes, without their issues.
 
         Args:
             cv_ids (Sequence[Union[str, int]]): The CV IDs of the volumes.
+
+            want_cover (Callable[[VolumeMetadata], bool], optional): Whether
+                to download the cover of a volume. If not, the cover is
+                `None`.
+                Defaults to always.
 
         Raises:
             InvalidKeyValue: The API key is not valid.
@@ -579,6 +586,7 @@ class ComicVine:
                         quiet_fail=True
                     )
                     for volume in batch_volumes
+                    if want_cover(volume)
                 }
 
                 # Fetch covers and add them to the volume info

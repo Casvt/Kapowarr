@@ -61,15 +61,15 @@ class SearchCoordinator:
             if not client.get_indexer_data()["enabled"]:
                 continue
 
+            query_builder = QueryBuilders.get_builder(client.download_type)()
             self.indexers.append({
                 "indexer": client,
-                "query_builder": QueryBuilders.get_builder(
-                    client.download_type
-                )(),
+                "query_builder": query_builder,
                 "search_action_planner": SearchActionPlanner(
                     self.volume_data,
                     self.issue_data,
-                    wanted_issues
+                    wanted_issues,
+                    query_builder.max_individual_issue_searches
                 )
             })
 
@@ -204,8 +204,9 @@ class SearchCoordinator:
             for team in self.indexers
         ]
 
-        # Remove indexers that should stop
-        for idx, (action, _) in list(enumerate(actions)):
+        # Remove indexers that should stop. Go backwards, so that removing
+        # an entry doesn't shift the index of the entries still to check.
+        for idx, (action, _) in reversed(list(enumerate(actions))):
             if action == SearchAction.STOP:
                 del actions[idx]
                 await self.indexers[idx]["indexer"].shutdown()

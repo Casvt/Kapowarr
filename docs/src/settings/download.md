@@ -14,7 +14,13 @@ This isn't so much of a setting as it is a tool. It will delete all files from t
 
 ### Concurrent Direct Downloads
 
-The amount of direct downloads (DDLs) that are allowed to run at the same time.
+The amount of direct downloads (DDLs, e.g. from GetComics) that are allowed to run at the same time. Set to `0` for unlimited.
+
+### Concurrent Usenet/Torrent Downloads
+
+The amount of usenet and torrent downloads that are sent to the download client (e.g. NZBGet, SABnzbd or qBittorrent) at the same time. The other downloads wait in the queue of Kapowarr, and are sent to the client one by one as earlier downloads finish. Set to `0` for unlimited, which sends every download to the client right away (the default).
+
+Limiting this can be useful to not flood the client, or to spread out NZB grabs at an indexer with a daily download limit. The download client itself might also have a limit on how many downloads run at the same time.
 
 ### Failing Download Timeout
 

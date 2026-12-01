@@ -1312,3 +1312,37 @@ def _migrate_remove_search_all_task() -> None:
     )
 
     return
+
+
+@DatabaseMigrationHandler.register_handler(51)
+def _migrate_add_indexer_api_key() -> None:
+    get_db().execute(
+        "ALTER TABLE indexer_clients ADD COLUMN api_key TEXT;"
+    )
+
+    return
+
+
+@DatabaseMigrationHandler.register_handler(52)
+def _migrate_add_usenet_options() -> None:
+    get_db().executescript("""
+        BEGIN TRANSACTION;
+        ALTER TABLE indexer_clients ADD COLUMN categories TEXT;
+        ALTER TABLE external_download_clients
+            ADD COLUMN category VARCHAR(255);
+        ALTER TABLE external_download_clients
+            ADD COLUMN priority VARCHAR(20);
+        COMMIT;
+    """)
+
+    return
+
+
+@DatabaseMigrationHandler.register_handler(53)
+def _migrate_add_volume_files_index() -> None:
+    get_db().execute("""
+        CREATE INDEX IF NOT EXISTS volume_files_volume_id_index
+            ON volume_files(volume_id);
+    """)
+
+    return

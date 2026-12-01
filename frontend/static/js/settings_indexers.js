@@ -4,8 +4,36 @@ const brokenClientReasonMap = {
     version_not_supported: "The version is not supported",
     failed_processing_response: "Got an unexpected response back",
     access_denied: "Access denied by client but not because of invalid credentials",
+    rate_limited: "The API limit of the indexer is reached",
 	invalid_credentials: "Failed to login with the given credentials"
 }
+
+function describeIndexerError(lastError) {
+	const reason = brokenClientReasonMap[lastError.reason] || lastError.reason;
+	const when = new Date(lastError.time * 1000).toLocaleString();
+	return `Last search failed (${when}): ${reason}`;
+};
+
+function createCategoriesInput(inputId) {
+	const row = document.createElement('tr');
+	const header = document.createElement('th');
+	const label = document.createElement('label');
+	label.innerText = 'Categories';
+	label.setAttribute('for', inputId);
+	header.appendChild(label);
+	row.appendChild(header);
+	const container = document.createElement('td');
+	const input = document.createElement('input');
+	input.type = 'text';
+	input.id = inputId;
+	input.placeholder = '7030';
+	container.appendChild(input);
+	const description = document.createElement('p');
+	description.innerText = "Comma separated category IDs to search in. Leave empty to use the standard comics category (7030). Some indexers put comics in a different category, e.g. '7030,7000'.";
+	container.appendChild(description);
+	row.appendChild(container);
+	return row;
+};
 
 function createGCAvoidLargeDownloadsInput(inputId) {
 	const row = document.createElement('tr');
@@ -26,6 +54,26 @@ function createGCAvoidLargeDownloadsInput(inputId) {
 	row.appendChild(container);
 	return row;
 }
+
+function createApiKeyInput(inputId) {
+	const row = document.createElement('tr');
+	const header = document.createElement('th');
+	const label = document.createElement('label');
+	label.innerText = 'API Key';
+	label.setAttribute('for', inputId);
+	header.appendChild(label);
+	row.appendChild(header);
+	const container = document.createElement('td');
+	const input = document.createElement('input');
+	input.type = 'text';
+	input.id = inputId;
+	container.appendChild(input);
+	const description = document.createElement('p');
+	description.innerText = "The API key of your account at the indexer (or of NZBHydra2/Prowlarr). The URL is the base URL of the indexer, e.g. 'https://api.nzbgeek.info' or 'http://192.168.2.15:5076'.";
+	container.appendChild(description);
+	row.appendChild(container);
+	return row;
+};
 
 const defaultServicePreference = [
 	"Mega", "MediaFire",
@@ -127,6 +175,26 @@ function loadEditIndexer(apiKey, indexerId) {
 		form.querySelector('#edit-url-input').value =
 			clientData.result.url;
 
+		if (clientOptions.includes('api_key')) {
+			const apiKeyInput = createApiKeyInput('edit-api-key-input');
+			apiKeyInput.querySelector('input').value =
+				clientData.result.api_key || '';
+			form.appendChild(apiKeyInput);
+		};
+
+		if (clientOptions.includes('categories')) {
+			const categoriesInput = createCategoriesInput('edit-categories-input');
+			categoriesInput.querySelector('input').value =
+				clientData.result.categories || '';
+			form.appendChild(categoriesInput);
+		};
+
+		if (clientData.result.last_error) {
+			const error = document.querySelector('#edit-error');
+			error.innerText = describeIndexerError(clientData.result.last_error);
+			hide([], [error]);
+		};
+
 		if (clientOptions.includes('gc_avoid_large_downloads')) {
 			const gcAvoidInput = createGCAvoidLargeDownloadsInput('edit-gc-avoid-input');
 			gcAvoidInput.querySelector('input').checked =
@@ -167,6 +235,8 @@ function saveEditIndexer() {
 				url: form.querySelector('#edit-url-input').value,
 				gc_service_preference: gcServicePreference,
 				gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
+				api_key: form.querySelector('#edit-api-key-input')?.value ?? null,
+				categories: form.querySelector('#edit-categories-input')?.value ?? null,
 			};
 			sendAPI('PUT', `/indexers/${indexerId}`, apiKey, {}, data)
 			.then(response => {
@@ -195,6 +265,8 @@ async function testEditIndexer(apiKey) {
 		url: form.querySelector('#edit-url-input').value,
 		gc_service_preference: gcServicePreference,
 		gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
+		api_key: form.querySelector('#edit-api-key-input')?.value ?? null,
+		categories: form.querySelector('#edit-categories-input')?.value ?? null,
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
@@ -259,6 +331,12 @@ function loadAddIndexer(apiKey, downloadType, clientType) {
 	.then(json => {
 		const clientOptions = json.result[downloadType][clientType];
 
+		if (clientOptions.required_tokens.includes('api_key'))
+			form.appendChild(createApiKeyInput('add-api-key-input'));
+
+		if (clientOptions.required_tokens.includes('categories'))
+			form.appendChild(createCategoriesInput('add-categories-input'));
+
 		if (clientOptions.required_tokens.includes('gc_avoid_large_downloads'))
 			form.appendChild(createGCAvoidLargeDownloadsInput('add-gc-avoid-input'));
 
@@ -294,6 +372,8 @@ function saveAddIndexer() {
 				url: form.querySelector('#add-url-input').value,
 				gc_service_preference: gcServicePreference,
 				gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
+				api_key: form.querySelector('#add-api-key-input')?.value ?? null,
+				categories: form.querySelector('#add-categories-input')?.value ?? null,
 			};
 			sendAPI('POST', '/indexers', apiKey, {}, data)
 			.then(response => {
@@ -331,6 +411,8 @@ async function testAddIndexer(apiKey) {
 		url: form.querySelector('#add-url-input').value,
 		gc_service_preference: gcServicePreference,
 		gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
+		api_key: form.querySelector('#add-api-key-input')?.value ?? null,
+		categories: form.querySelector('#add-categories-input')?.value ?? null,
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
@@ -339,17 +421,19 @@ async function testAddIndexer(apiKey) {
 		if (json.result.success)
 			// Test successful
 			testButton.classList.add('show-success');
-		else
+		else {
 			// Test failed
 			testButton.classList.add('show-fail');
 			error.innerText = brokenClientReasonMap[json.result.description];
 			hide([], [error]);
+		};
 		return json.result.success;
 	});
 };
 
 const typeToList = {
-	1: document.querySelector("#ddl-indexer-list")
+	1: document.querySelector("#ddl-indexer-list"),
+	3: document.querySelector("#usenet-indexer-list")
 };
 
 function loadIndexers(apiKey) {
@@ -363,6 +447,11 @@ function loadIndexers(apiKey) {
 			const entry = document.createElement('button');
 			entry.onclick = e => loadEditIndexer(apiKey, indexer.id);
 			entry.innerText = indexer.title;
+			if (indexer.last_error) {
+				entry.innerText = `⚠ ${indexer.title}`;
+				entry.title = describeIndexerError(indexer.last_error);
+				entry.classList.add('client-error');
+			};
 			typeToList[indexer.download_type].appendChild(entry);
 		});
 	});

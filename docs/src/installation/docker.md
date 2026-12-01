@@ -331,3 +331,20 @@ Below you can find instructions on how to update an install. In order for the da
 	3. Open `Images` and locate the `mrcas/kapowarr` image in the list.
 	4. Click the delete button on the right.
 	5. Repeat the steps of [launching the container](#launch-container).
+
+## Unraid
+
+An Unraid template is included in the repository at `unraid/kapowarr-with-nzb.xml`. To use it:
+
+1. In the Unraid web interface, open `Docker`, then at the bottom choose `Template repositories` and add `https://github.com/Dr1zak/Kapowarr-with-nzb`. Alternatively, copy the template file to `/boot/config/plugins/dockerMan/templates-user/` on the Unraid server.
+2. Click `Add Container` and choose the `Kapowarr` template.
+3. Check the folders and click `Apply`.
+
+The template runs Kapowarr as `99:100` (`nobody:users`), the default owner of files on Unraid shares, so that the comics Kapowarr creates are accessible from shares.
+
+!!! tip "Usenet and torrent clients: one data folder"
+    The template mounts one folder, `/mnt/user/data`, at `/data`. Keep both your comics and your downloads inside it (e.g. `/mnt/user/data/comics` and `/mnt/user/data/downloads`), add `/data/comics` as root folder in Kapowarr, and map the same host folder to `/data` in your download client container (NZBGet, SABnzbd, qBittorrent).
+
+    This has two benefits: the paths that the download client reports also exist in Kapowarr, so no [remote path mapping](../settings/downloadclients.md#remote-path-mappings) is needed, and importing a download is an instant move. When the downloads and the comics are separate mounts, every file has to be copied instead, which is slow and doubles the disk activity.
+
+    Direct downloads (e.g. GetComics) are stored in `/app/temp_downloads` by default, which is a separate mount. To import those instantly too, create `/mnt/user/data/downloads/kapowarr` and set `Settings > Download > Download Folder` to `/data/downloads/kapowarr`.

@@ -26,7 +26,7 @@ from backend.base.definitions import (BaseEnum, Constants, FileData,
                                       GeneralFileData, IssueData,
                                       LibraryFilter, LibrarySorting,
                                       MonitorScheme, SpecialVersion,
-                                      VolumeData)
+                                      VolumeData, VolumeMetadata)
 from backend.base.files import (change_basefolder, create_folder,
                                 delete_empty_child_folders,
                                 delete_empty_parent_folders,
@@ -905,21 +905,43 @@ class Library:
         else:
             sql_filter = ''
 
+        # The counts are calculated for all volumes at once (GROUP BY), instead
+        # of with subqueries per volume, which is a lot faster for big
+        # libraries.
         volumes = get_db().execute(f"""
             WITH
-                vol_issues AS (
-                    SELECT id, monitored, date
+                issue_stats AS (
+                    SELECT
+                        volume_id,
+                        COUNT(*) AS issue_count,
+                        SUM(monitored = 1) AS issue_count_monitored,
+                        MAX(date) AS last_release_date
                     FROM issues
-                    WHERE volume_id = volumes.id
+                    GROUP BY volume_id
                 ),
-                issues_to_files AS (
-                    SELECT issue_id, monitored, f.id, size
+                download_stats AS (
+                    SELECT
+                        i.volume_id,
+                        COUNT(DISTINCT if.issue_id) AS issues_downloaded,
+                        COUNT(DISTINCT
+                            CASE WHEN i.monitored = 1 THEN if.issue_id END
+                        ) AS issues_downloaded_monitored
                     FROM issues i
                     INNER JOIN issues_files if
-                    INNER JOIN files f
                     ON i.id = if.issue_id
-                        AND if.file_id = f.id
-                    WHERE volume_id = volumes.id
+                    GROUP BY i.volume_id
+                ),
+                size_stats AS (
+                    SELECT volume_id, SUM(size) AS total_size
+                    FROM (
+                        SELECT DISTINCT i.volume_id, f.id, f.size
+                        FROM issues i
+                        INNER JOIN issues_files if
+                        INNER JOIN files f
+                        ON i.id = if.issue_id
+                            AND if.file_id = f.id
+                    )
+                    GROUP BY volume_id
                 )
             SELECT
                 id, comicvine_id,
@@ -927,22 +949,32 @@ class Library:
                 volume_number, description,
                 monitored, monitor_new_issues,
                 folder,
-                (
-                    SELECT COUNT(id) FROM vol_issues
-                ) AS issue_count,
-                (
-                    SELECT COUNT(id) FROM vol_issues WHERE monitored = 1
-                ) AS issue_count_monitored,
-                (
-                    SELECT COUNT(DISTINCT issue_id) FROM issues_to_files
-                ) AS issues_downloaded,
-                (
-                    SELECT COUNT(DISTINCT issue_id) FROM issues_to_files WHERE monitored = 1
-                ) AS issues_downloaded_monitored,
-                (
-                    SELECT SUM(size) FROM (SELECT DISTINCT id, size FROM issues_to_files)
-                ) AS total_size
-            FROM volumes
+                issue_count, issue_count_monitored,
+                issues_downloaded, issues_downloaded_monitored,
+                total_size
+            FROM (
+                SELECT
+                    v.id, v.comicvine_id,
+                    v.title, v.year, v.publisher,
+                    v.volume_number, v.description,
+                    v.monitored, v.monitor_new_issues,
+                    v.folder,
+                    IFNULL(s.issue_count, 0) AS issue_count,
+                    IFNULL(s.issue_count_monitored, 0)
+                        AS issue_count_monitored,
+                    IFNULL(d.issues_downloaded, 0) AS issues_downloaded,
+                    IFNULL(d.issues_downloaded_monitored, 0)
+                        AS issues_downloaded_monitored,
+                    z.total_size,
+                    s.last_release_date
+                FROM volumes v
+                LEFT JOIN issue_stats s
+                ON s.volume_id = v.id
+                LEFT JOIN download_stats d
+                ON d.volume_id = v.id
+                LEFT JOIN size_stats z
+                ON z.volume_id = v.id
+            )
             {sql_filter}
             ORDER BY {sort.value};
             """
@@ -1415,14 +1447,10 @@ def refresh_and_scan(
     if not cv_to_id_fetch:
         return
 
-    # Update volumes
-    cv = ComicVine()
-    volume_datas = filtered_volume_datas = run(
-        cv.fetch_volumes(tuple(cv_to_id_fetch.keys()))
-    )
-
-    if not volume_id and allow_skipping:
-        cv_id_to_issue_count: Dict[int, int] = dict(cursor.execute("""
+    skipping = not volume_id and allow_skipping
+    cv_id_to_issue_count: Dict[int, int] = {}
+    if skipping:
+        cv_id_to_issue_count = dict(cursor.execute("""
             SELECT v.comicvine_id, COUNT(i.id)
             FROM volumes v
             LEFT JOIN issues i
@@ -1433,13 +1461,26 @@ def refresh_and_scan(
             (one_day_ago.timestamp(),)
         ))
 
-        filtered_volume_datas = [
-            v
-            for v in volume_datas
-            if cv_id_to_issue_count[v["comicvine_id"]] != v["issue_count"]
+    def needs_full_refresh(v: VolumeMetadata) -> bool:
+        "Whether the issues (and cover) of the volume should be refreshed"
+        return (
+            not skipping
+            or cv_id_to_issue_count[v["comicvine_id"]] != v["issue_count"]
             # Do a fetch anyway if it hasn't been done for 30 days
-            or cv_to_id_fetch[v["comicvine_id"]][1] <= thirty_days_ago.timestamp()
-        ]
+            or cv_to_id_fetch[v["comicvine_id"]][1]
+                <= thirty_days_ago.timestamp()
+        )
+
+    # Update volumes. Only download covers of volumes that are fully
+    # refreshed, instead of every cover every day.
+    cv = ComicVine()
+    volume_datas = run(cv.fetch_volumes(
+        tuple(cv_to_id_fetch.keys()),
+        want_cover=needs_full_refresh
+    ))
+    filtered_volume_datas = [
+        v for v in volume_datas if needs_full_refresh(v)
+    ]
 
     cursor.executemany(
         """
@@ -1481,7 +1522,9 @@ def refresh_and_scan(
             "volume_id": cv_to_id_fetch[vd["comicvine_id"]][0],
             "cover": vd["cover"]
         }
-            for vd in volume_datas
+            for vd in filtered_volume_datas
+            # Keep the old cover if downloading the new one failed
+            if vd["cover"]
         ))
 
     commit()

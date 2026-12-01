@@ -3,7 +3,7 @@
 from asyncio import gather, run
 from datetime import datetime, timedelta
 from time import time
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from backend.base.definitions import SearchResultData
 from backend.base.file_extraction import refine_special_version
@@ -12,7 +12,7 @@ from backend.base.logging import LOGGER
 from backend.features.search_full import choose_downloads
 from backend.implementations.indexer_client_manager import IndexerClients
 from backend.implementations.matching import (check_search_result_match,
-                                              match_title)
+                                              normalise_title)
 from backend.implementations.volumes import Volume
 from backend.internals.db import get_db
 from backend.internals.settings import Settings
@@ -66,15 +66,29 @@ def discover_downloads() -> Dict[int, List[SearchResultData]]:
         "SELECT id, title, alt_title FROM volumes WHERE monitored = 1;"
     )
 
-    # Match releases to volumes purely based on title, as a first filter
+    # Match releases to volumes purely based on title, as a first filter.
+    # Normalise every title once and match using a lookup table, instead of
+    # comparing every volume with every release.
+    releases_by_title: Dict[str, List[Tuple[int, SearchResultData]]] = {}
+    for idx, release in enumerate(all_releases):
+        releases_by_title.setdefault(
+            normalise_title(release["series"]), []
+        ).append((idx, release))
+
     title_matches: Dict[int, List[SearchResultData]] = {}
     for v_id, title, alt_title in cursor:
-        for release in all_releases:
-            if (
-                match_title(title, release["series"])
-                or match_title(alt_title or '', release["series"])
-            ):
-                title_matches.setdefault(v_id, []).append(release)
+        volume_titles = {normalise_title(title)}
+        if alt_title:
+            volume_titles.add(normalise_title(alt_title))
+
+        # Keep the original order of the releases
+        matches = sorted(
+            entry
+            for volume_title in volume_titles
+            for entry in releases_by_title.get(volume_title, [])
+        )
+        if matches:
+            title_matches[v_id] = [release for _, release in matches]
 
     full_matches: Dict[int, List[SearchResultData]] = {}
     for volume_id, releases in title_matches.items():

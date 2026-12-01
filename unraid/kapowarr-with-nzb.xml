@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Kapowarr</Name>
+  <Repository>ghcr.io/dr1zak/kapowarr-with-nzb:latest</Repository>
+  <Registry>https://github.com/Dr1zak/Kapowarr-with-nzb/pkgs/container/kapowarr-with-nzb</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Dr1zak/Kapowarr-with-nzb/issues</Support>
+  <Project>https://github.com/Dr1zak/Kapowarr-with-nzb</Project>
+  <Overview>Kapowarr is a software to build and manage a comic book library, fitting in the *arr suite of software. This version adds usenet support: Newznab indexers (NZBGeek, NZBHydra2, Prowlarr, etc.) and the NZBGet and SABnzbd download clients.&#xD;
+&#xD;
+Usenet/torrents: map the same host folder to /data in this container and in your NZBGet/SABnzbd/qBittorrent container. Then file paths match without a remote path mapping, and imports are instant moves instead of copies.</Overview>
+  <Category>Downloaders: MediaApp:Books</Category>
+  <WebUI>http://[IP]:[PORT:5656]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Dr1zak/Kapowarr-with-nzb/main/unraid/kapowarr-with-nzb.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Dr1zak/Kapowarr-with-nzb/main/frontend/static/img/favicon.svg</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="WebUI Port" Target="5656" Default="5656" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">5656</Config>
+  <Config Name="Database" Target="/app/db" Default="/mnt/user/appdata/kapowarr" Mode="rw" Description="Where the database (settings, library data) is stored" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/kapowarr</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="One folder that holds both your comics and the downloads of your usenet/torrent client, e.g. /mnt/user/data/comics and /mnt/user/data/downloads. Add /data/comics as root folder in Kapowarr, and map the same host folder to /data in NZBGet/SABnzbd/qBittorrent. Because everything is on one mount, imports are instant moves instead of copies" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Temporary downloads" Target="/app/temp_downloads" Default="/mnt/user/data/downloads/kapowarr" Mode="rw" Description="Where direct downloads (e.g. GetComics) are stored while downloading. For instant imports of these too, set Settings &gt; Download &gt; Download Folder to /data/downloads/kapowarr in Kapowarr" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data/downloads/kapowarr</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID to run as. 99 is 'nobody' on Unraid, so files are accessible from shares" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID to run as. 100 is 'users' on Unraid" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="TZ" Target="TZ" Default="Etc/UTC" Mode="" Description="Timezone, e.g. Europe/Amsterdam" Type="Variable" Display="advanced" Required="false" Mask="false">Etc/UTC</Config>
+</Container>

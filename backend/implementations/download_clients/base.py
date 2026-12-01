@@ -26,6 +26,8 @@ from backend.internals.settings import Settings
 file_extension_regex = compile(r'(?<=\.|\/)[\w\d]{2,4}(?=$|;|\s|\")', IGNORECASE)
 file_name_regex = compile(r'filename(?:=\"|\*=UTF-8\'\')(.*?)\.[a-z]{2,4}\"?$', IGNORECASE)
 DOWNLOAD_CHUNK_SIZE = 4194304 # 4MB Chunks
+PROGRESS_UPDATE_INTERVAL = 0.5
+"Minimum amount of seconds between progress updates over the websocket"
 # autopep8: on
 
 
@@ -284,6 +286,7 @@ class BaseDirectDownload(Download):
         ws.emit(status_event)
 
         start_time = perf_counter()
+        bytes_since_update = 0
         tries_left = Constants.TOTAL_RETRIES
         is_stopped = False
         with open(self.files[0], 'wb') as f:
@@ -310,10 +313,7 @@ class BaseDirectDownload(Download):
                             # Update progress
                             chunk_size = len(chunk)
                             size_downloaded += chunk_size
-                            self._speed = round(
-                                chunk_size / (perf_counter() - start_time),
-                                2
-                            )
+                            bytes_since_update += chunk_size
                             if self.size == -1:
                                 # No file size so progress is amount downloaded
                                 self._progress = size_downloaded
@@ -323,8 +323,16 @@ class BaseDirectDownload(Download):
                                     2
                                 )
 
-                            start_time = perf_counter()
-                            ws.emit(status_event)
+                            # Send at most a few updates per second
+                            now = perf_counter()
+                            if now - start_time >= PROGRESS_UPDATE_INTERVAL:
+                                self._speed = round(
+                                    bytes_since_update / (now - start_time),
+                                    2
+                                )
+                                start_time = now
+                                bytes_since_update = 0
+                                ws.emit(status_event)
 
                         else:
                             # Success

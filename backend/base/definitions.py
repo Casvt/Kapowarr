@@ -429,7 +429,7 @@ class LibrarySorting(BaseEnum):
     PUBLISHER = "publisher, title, year, volume_number"
     WANTED = ("issues_downloaded_monitored >= issue_count_monitored, "
               "title, year, volume_number")
-    RECENTLY_RELEASED = ("(SELECT MAX(date) FROM vol_issues) DESC, "
+    RECENTLY_RELEASED = ("last_release_date DESC, "
                          "title, year, volume_number")
 
 
@@ -485,6 +485,8 @@ class BrokenClientReason(BaseEnum):
     Access denied not because credentials are invalid but because,
     e.g., Mega failed to log in anonymously or a webpage is blocked by CF
     """
+    RATE_LIMITED = "rate_limited"
+    "The API or download limit of the service (e.g. an indexer) is reached"
 
 
 class EnqueuingDownloadFailureReason(BaseEnum):
@@ -500,12 +502,17 @@ class EnqueuingDownloadFailureReason(BaseEnum):
     LINK_BROKEN = "link_broken"
     LINK_RATE_LIMITED = "link_rate_limited"
 
+    # Protocol specific
+    NO_DOWNLOAD_CLIENT = "no_download_client"
+    "No (enabled) external download client for the protocol of the link"
+
 
 class DownloadType(BaseEnum):
     "The download protocol (download type)"
 
     DDL = 1
     TORRENT = 2
+    USENET = 3
 
 
 class IndexerClientField(BaseEnum):
@@ -526,6 +533,16 @@ class IndexerClientField(BaseEnum):
     """
     Only applicable for the GC client. Whether to avoid downloads if they're
     over 400MB.
+    """
+
+    # Newznab
+    API_KEY = "api_key"
+    "The API key to authenticate with the indexer (e.g. Newznab)"
+
+    CATEGORIES = "categories"
+    """
+    Comma separated Newznab category IDs to search in. `None` means the
+    default (Comics).
     """
 
 
@@ -549,6 +566,21 @@ class ExternalClientField(BaseEnum):
     USERNAME = "username"
     PASSWORD = "password"
     API_TOKEN = "api_token"
+
+    # Usenet clients
+    CATEGORY = "category"
+    "The category to add downloads to. `None` means 'kapowarr'."
+    PRIORITY = "priority"
+    "The priority to add downloads with. One of `DownloadPriority`."
+
+
+class DownloadPriority(BaseEnum):
+    "The priority with which downloads are added to the external client"
+
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+    FORCE = "force"
 
 
 class GCDownloadService(BaseEnum):
@@ -596,6 +628,8 @@ class DownloadService(BaseEnum):
     "A DDL download link straight from their own servers"
     GETCOMICS_TORRENT = "GetComics (torrent)"
     "A torrent magnet link directly on the webpage"
+    USENET = "Usenet"
+    "An NZB file from a Newznab indexer"
 
 
 class DownloadClientIdentifier(BaseEnum):
@@ -609,6 +643,7 @@ class DownloadClientIdentifier(BaseEnum):
     PIXELDRAIN = "pd"
     PIXELDRAIN_FOLDER = "pd_folder"
     TORRENT = "torrent"
+    USENET = "usenet"
     WETRANSFER = "wt"
 
 
@@ -688,6 +723,17 @@ class IndexerClientData(TypedDict):
     url: str
     gc_service_preference: Union['CommaList', None]
     gc_avoid_large_downloads: Union[bool, None]
+    api_key: Union[str, None]
+    categories: Union[str, None]
+    last_error: Union['IndexerError', None]
+
+
+class IndexerError(TypedDict):
+    "The last problem an indexer had while searching"
+    reason: str
+    "A value of `BrokenClientReason` or 'invalid_credentials'"
+    time: int
+    "Epoch timestamp of when it happened"
 
 
 class SearchQuery(TypedDict):
@@ -767,6 +813,8 @@ class ExternalDownloadClientData(TypedDict):
     username: Union[str, None]
     password: Union[str, None]
     api_token: Union[str, None]
+    category: Union[str, None]
+    priority: Union[str, None]
 
 
 class ClientTestResult(TypedDict):
@@ -1265,6 +1313,15 @@ class IndexerClient(ABC):
 class QueryBuilder(ABC):
     download_type: DownloadType
     "The protocol the indexers supply downloads for (e.g. torrents)"
+
+    max_individual_issue_searches: Union[int, None] = None
+    """
+    When a volume search didn't find all issues, each remaining issue is
+    searched for separately. If more issues than this remain, skip that.
+    Useful for indexers that return everything of a series for a plain title
+    search anyway and limit the amount of API calls (like Newznab).
+    `None` means no limit.
+    """
 
     def __init__(self) -> None:
         self.page = 1

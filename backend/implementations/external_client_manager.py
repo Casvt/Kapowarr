@@ -4,11 +4,14 @@
 The manager of external download clients and their base class
 """
 
+from functools import wraps
 from importlib import import_module
 from os.path import basename, dirname, splitext
 from re import IGNORECASE, compile
 from sqlite3 import IntegrityError
-from typing import Any, Dict, List, Mapping, Tuple, Type, TypeVar, Union, cast
+from threading import RLock
+from typing import (Any, Callable, Dict, List, Mapping, Tuple, Type, TypeVar,
+                    Union, cast)
 
 import backend.implementations.external_clients as ec
 from backend.base.custom_exceptions import (ClientNotWorking,
@@ -16,8 +19,8 @@ from backend.base.custom_exceptions import (ClientNotWorking,
                                             ExternalClientDownloading,
                                             ExternalClientNotFound,
                                             InvalidKeyValue, KeyNotFound)
-from backend.base.definitions import (ClientTestResult, DownloadType,
-                                      ExternalClientField,
+from backend.base.definitions import (ClientTestResult, DownloadPriority,
+                                      DownloadType, ExternalClientField,
                                       ExternalDownloadClient,
                                       ExternalDownloadClientData)
 from backend.base.files import list_files
@@ -27,6 +30,57 @@ from backend.internals.db import get_db
 
 ECF = ExternalClientField
 filename_magnet_link = compile(r'(?<=&dn=).*?(?=&)', IGNORECASE)
+
+FuncType = TypeVar("FuncType", bound=Callable[..., Any])
+
+
+def synchronised(func: FuncType) -> FuncType:
+    """Run the method of a client while holding its status lock. Every
+    download polls its client from its own thread, so the methods that read
+    or change the shared statuses must not run at the same time.
+    """
+    @wraps(func)
+    def wrapper(self: 'BaseExternalClient', *args: Any, **kwargs: Any) -> Any:
+        with self.status_lock:
+            return func(self, *args, **kwargs)
+    return cast(FuncType, wrapper)
+
+
+OPTIONAL_TOKENS = (ECF.CATEGORY, ECF.PRIORITY)
+"Tokens that don't have to be supplied, even if the client uses them"
+
+
+def _validate_category(value: Any) -> Union[str, None]:
+    """Validate the category to add downloads to.
+
+    Raises:
+        InvalidKeyValue: Not a string.
+
+    Returns:
+        Union[str, None]: The category, or `None` for the default.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InvalidKeyValue(ECF.CATEGORY.value, value)
+    return value.strip() or None
+
+
+def _validate_priority(value: Any) -> Union[str, None]:
+    """Validate the priority to add downloads with.
+
+    Raises:
+        InvalidKeyValue: Not a valid priority.
+
+    Returns:
+        Union[str, None]: The priority, or `None` for the default (normal).
+    """
+    if value is None or value == '':
+        return None
+    try:
+        return DownloadPriority(value).value
+    except ValueError:
+        raise InvalidKeyValue(ECF.PRIORITY.value, value)
 
 
 # region Base External Client
@@ -59,15 +113,28 @@ class BaseExternalClient(ExternalDownloadClient):
     def api_token(self) -> Union[str, None]:
         return self._api_token
 
+    @property
+    def category(self) -> Union[str, None]:
+        "The category to add downloads to. `None` means the default."
+        return self._category
+
+    @property
+    def priority(self) -> DownloadPriority:
+        "The priority to add downloads with"
+        return DownloadPriority(self._priority or DownloadPriority.NORMAL.value)
+
     def __init__(self, client_id: int) -> None:
         self._id = client_id
+        self.status_lock = RLock()
+        "Held while reading or changing the statuses of downloads"
         data = get_db().execute("""
             SELECT
                 enabled,
                 download_type, client_type,
                 title, base_url,
                 username, password,
-                api_token
+                api_token,
+                category, priority
             FROM external_download_clients
             WHERE id = ?
             LIMIT 1;
@@ -80,6 +147,8 @@ class BaseExternalClient(ExternalDownloadClient):
         self._username = data['username']
         self._password = data['password']
         self._api_token = data['api_token']
+        self._category: Union[str, None] = data['category']
+        self._priority: Union[str, None] = data['priority']
         return
 
     def get_client_data(self) -> ExternalDownloadClientData:
@@ -93,7 +162,9 @@ class BaseExternalClient(ExternalDownloadClient):
             'base_url': self._base_url,
             'username': self._username,
             'password': self._password,
-            'api_token': self._api_token
+            'api_token': self._api_token,
+            'category': self._category,
+            'priority': self._priority
         }
 
     def update_client(self, data: Mapping[str, Any]) -> None:
@@ -106,6 +177,18 @@ class BaseExternalClient(ExternalDownloadClient):
 
         filtered_data: Dict[str, Any] = {}
         for key in ECF._member_map_.values():
+            if key in OPTIONAL_TOKENS:
+                filtered_data[key.value] = (
+                    (
+                        _validate_category
+                        if key == ECF.CATEGORY
+                        else _validate_priority
+                    )(data.get(key.value))
+                    if key in self.required_tokens
+                    else None
+                )
+                continue
+
             if key in self.required_tokens and key.value not in data:
                 raise KeyNotFound(key.value)
 
@@ -159,7 +242,9 @@ class BaseExternalClient(ExternalDownloadClient):
                 base_url = :base_url,
                 username = :username,
                 password = :password,
-                api_token = :api_token
+                api_token = :api_token,
+                category = :category,
+                priority = :priority
             WHERE id = :id;
             """,
             {
@@ -173,6 +258,8 @@ class BaseExternalClient(ExternalDownloadClient):
         self._username = filtered_data[ECF.USERNAME.value]
         self._password = filtered_data[ECF.PASSWORD.value]
         self._api_token = filtered_data[ECF.API_TOKEN.value]
+        self._category = filtered_data[ECF.CATEGORY.value]
+        self._priority = filtered_data[ECF.PRIORITY.value]
 
         return
 
@@ -364,7 +451,9 @@ class ExternalClients:
         base_url: str,
         username: Union[str, None],
         password: Union[str, None],
-        api_token: Union[str, None]
+        api_token: Union[str, None],
+        category: Union[str, None] = None,
+        priority: Union[str, None] = None
     ) -> ExternalDownloadClient:
         """Add an external client.
 
@@ -391,6 +480,15 @@ class ExternalClients:
             api_token (Union[str, None]): The api token to use when authenticating
                 to the client.
                 Allowed to be `None` if not applicable.
+
+            category (Union[str, None], optional): The category to add
+                downloads to. `None` for the default.
+                Defaults to None.
+
+            priority (Union[str, None], optional): The priority to add
+                downloads with (value of `DownloadPriority`). `None` for
+                normal.
+                Defaults to None.
 
         Raises:
             InvalidKeyValue: One of the parameters has an invalid argument.
@@ -439,7 +537,9 @@ class ExternalClients:
             'base_url': normalise_base_url(base_url),
             'username': username,
             'password': password,
-            'api_token': api_token
+            'api_token': api_token,
+            'category': _validate_category(category),
+            'priority': _validate_priority(priority)
         }
         data = {
             k: v if k in allowed_keys else None
@@ -456,12 +556,14 @@ class ExternalClients:
                 enabled,
                 download_type, client_type,
                 title, base_url,
-                username, password, api_token
+                username, password, api_token,
+                category, priority
             ) VALUES (
                 :enabled,
                 :download_type, :client_type,
                 :title, :base_url,
-                :username, :password, :api_token
+                :username, :password, :api_token,
+                :category, :priority
             );
             """,
             data
@@ -492,7 +594,8 @@ class ExternalClients:
                     download_type, client_type,
                     title, base_url,
                     username, password,
-                    api_token
+                    api_token,
+                    category, priority
                 FROM external_download_clients
                 ORDER BY title, id;
                 """

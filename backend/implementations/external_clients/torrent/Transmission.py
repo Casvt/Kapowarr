@@ -14,7 +14,7 @@ from backend.base.definitions import (BrokenClientReason, Constants,
 from backend.base.helpers import Session
 from backend.base.logging import LOGGER
 from backend.implementations.external_client_manager import (
-    BaseExternalClient, ExternalClients, filename_magnet_link)
+    BaseExternalClient, ExternalClients, filename_magnet_link, synchronised)
 from backend.internals.settings import Settings
 
 
@@ -230,6 +230,7 @@ class Transmission(BaseExternalClient):
         self.last_update = time()
         return
 
+    @synchronised
     def add_download(
         self,
         download_link: str,
@@ -258,12 +259,14 @@ class Transmission(BaseExternalClient):
         self._update_statuses()
         return t_hash
 
+    @synchronised
     def get_download(self, download_id: str) -> Union[dict, None]:
         if self.last_update + Constants.EXTERNAL_CLIENT_UPDATE_INTERVAL < time():
             self._update_statuses()
 
         return self.statuses[download_id]
 
+    @synchronised
     def delete_download(self, download_id: str, delete_files: bool) -> None:
         self.__api_request(
             self.ssn, self._base_url,

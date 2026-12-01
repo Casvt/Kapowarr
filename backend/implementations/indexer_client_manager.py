@@ -6,6 +6,7 @@ The manager of indexer clients and their base class
 
 from importlib import import_module
 from os.path import basename, dirname, splitext
+from time import time
 from typing import Any, Dict, List, Mapping, Tuple, Type, TypeVar, Union
 
 import backend.implementations.indexer_clients as ic
@@ -13,15 +14,51 @@ from backend.base.custom_exceptions import (AddingIndexerForbidden,
                                             ClientNotWorking,
                                             CredentialInvalid, IndexerNotFound,
                                             InvalidKeyValue, KeyNotFound)
-from backend.base.definitions import (ClientTestResult, DownloadType,
-                                      GCDownloadService, IndexerClient,
-                                      IndexerClientData, IndexerClientField)
+from backend.base.definitions import (BrokenClientReason, ClientTestResult,
+                                      DownloadType, GCDownloadService,
+                                      IndexerClient, IndexerClientData,
+                                      IndexerClientField, IndexerError)
 from backend.base.files import list_files
 from backend.base.helpers import CommaList, normalise_base_url
 from backend.base.logging import LOGGER
 from backend.internals.db import get_db
 
 ICF = IndexerClientField
+
+OPTIONAL_TOKENS = (ICF.CATEGORIES,)
+"Tokens that don't have to be supplied, even if the client uses them"
+
+INDEXER_ERRORS: Dict[int, IndexerError] = {}
+"""
+Indexer ID -> the last problem it had while searching. Cleared when a search
+succeeds again. Kept in memory, as it's only relevant while running.
+"""
+
+
+def _validate_categories(value: Any) -> Union[str, None]:
+    """Validate and normalise a comma separated list of category IDs.
+
+    Args:
+        value (Any): The value to validate.
+
+    Raises:
+        InvalidKeyValue: The value is not a list of numbers.
+
+    Returns:
+        Union[str, None]: The normalised value (e.g. '7030,7000'), or `None`
+            if empty.
+    """
+    if value is None:
+        return None
+
+    if not isinstance(value, str):
+        raise InvalidKeyValue(ICF.CATEGORIES.value, value)
+
+    categories = [c.strip() for c in value.split(',') if c.strip()]
+    if not all(c.isdigit() for c in categories):
+        raise InvalidKeyValue(ICF.CATEGORIES.value, value)
+
+    return ','.join(categories) or None
 
 
 def _validate_indexer_data(
@@ -32,7 +69,7 @@ def _validate_indexer_data(
     filtered_data: Dict[str, Any] = {}
     for key in required_tokens:
         if key.value not in data:
-            if enforce_existence:
+            if enforce_existence and key not in OPTIONAL_TOKENS:
                 raise KeyNotFound(key.value)
             else:
                 filtered_data[key.value] = None
@@ -92,6 +129,9 @@ def _validate_indexer_data(
                 raise InvalidKeyValue(key.value, value)
             filtered_data[key.value] = value
 
+        elif key == ICF.CATEGORIES:
+            filtered_data[key.value] = _validate_categories(value)
+
         elif key in required_tokens:
             if not isinstance(value, str):
                 raise InvalidKeyValue(key.value, value)
@@ -119,7 +159,8 @@ class BaseIndexerClient(IndexerClient):
             SELECT
                 enabled,
                 title, url,
-                gc_service_preference, gc_avoid_large_downloads
+                gc_service_preference, gc_avoid_large_downloads,
+                api_key, categories
             FROM indexer_clients
             WHERE id = ?
             LIMIT 1;
@@ -129,6 +170,8 @@ class BaseIndexerClient(IndexerClient):
         self._enabled: bool = data['enabled']
         self._title: str = data['title']
         self._url: str = data['url']
+        self._api_key: Union[str, None] = data['api_key']
+        self._categories: Union[str, None] = data['categories']
 
         if (
             data["gc_service_preference"] is not None
@@ -153,8 +196,36 @@ class BaseIndexerClient(IndexerClient):
             'title': self._title,
             'url': self._url,
             'gc_service_preference': self._gc_service_preference,
-            'gc_avoid_large_downloads': self._gc_avoid_large_downloads
+            'gc_avoid_large_downloads': self._gc_avoid_large_downloads,
+            'api_key': self._api_key,
+            'categories': self._categories,
+            'last_error': INDEXER_ERRORS.get(self._id)
         }
+
+    def _report_error(self, reason: Union[BrokenClientReason, str]) -> None:
+        """Remember that a search failed, so that it can be shown to the user.
+
+        Args:
+            reason (Union[BrokenClientReason, str]): Why it failed.
+        """
+        value = (
+            reason.value
+            if isinstance(reason, BrokenClientReason)
+            else reason
+        )
+        previous = INDEXER_ERRORS.get(self._id)
+        if previous is None or previous['reason'] != value:
+            LOGGER.warning(
+                "Indexer '%s' is not working: %s", self._title, value
+            )
+        INDEXER_ERRORS[self._id] = {'reason': value, 'time': round(time())}
+        return
+
+    def _clear_error(self) -> None:
+        "Mark the indexer as working again"
+        if INDEXER_ERRORS.pop(self._id, None) is not None:
+            LOGGER.info("Indexer '%s' is working again", self._title)
+        return
 
     def update_indexer(self, data: Mapping[str, Any]) -> None:
         LOGGER.info(f"Updating indexer {self._id}: {data}")
@@ -170,10 +241,13 @@ class BaseIndexerClient(IndexerClient):
                 title = :title,
                 url = :url,
                 gc_service_preference = :gc_service_preference,
-                gc_avoid_large_downloads = :gc_avoid_large_downloads
+                gc_avoid_large_downloads = :gc_avoid_large_downloads,
+                api_key = :api_key,
+                categories = :categories
             WHERE id = :id;
             """,
             {
+                **{k: None for k in ICF._value2member_map_},
                 **filtered_data,
                 "id": self._id
             }
@@ -181,6 +255,10 @@ class BaseIndexerClient(IndexerClient):
         self._enabled = filtered_data[ICF.ENABLED.value]
         self._title = filtered_data[ICF.TITLE.value]
         self._url = filtered_data[ICF.URL.value]
+        self._api_key = filtered_data.get(ICF.API_KEY.value)
+        self._categories = filtered_data.get(ICF.CATEGORIES.value)
+        # Settings changed, so the old problem might not apply anymore
+        INDEXER_ERRORS.pop(self._id, None)
         if (
             "gc_service_preference" in self.required_tokens
             and "gc_avoid_large_downloads" in self.required_tokens
@@ -196,6 +274,7 @@ class BaseIndexerClient(IndexerClient):
 
     def delete_indexer(self) -> None:
         LOGGER.info(f'Deleting indexer {self.id}')
+        INDEXER_ERRORS.pop(self._id, None)
         get_db().execute(
             "DELETE FROM indexer_clients WHERE id = ?;",
             (self.id,)
@@ -451,12 +530,14 @@ class IndexerClients:
                 enabled,
                 download_type, client_type,
                 title, url,
-                gc_service_preference, gc_avoid_large_downloads
+                gc_service_preference, gc_avoid_large_downloads,
+                api_key, categories
             ) VALUES (
                 :enabled,
                 :download_type, :client_type,
                 :title, :url,
-                :gc_service_preference, :gc_avoid_large_downloads
+                :gc_service_preference, :gc_avoid_large_downloads,
+                :api_key, :categories
             );
             """,
             filtered_data
@@ -495,16 +576,16 @@ class IndexerClients:
         Returns:
             List[IndexerClient]: The list of all indexer clients.
         """
-        cursor = get_db()
-        cursor.execute("""
+        # Fetch all rows first, as creating a client uses the same cursor
+        clients = get_db().execute("""
             SELECT download_type, client_type, id
             FROM indexer_clients
             ORDER BY title, id;
-        """)
+        """).fetchall()
 
         return [
             cls.clients[DownloadType(client[0])][client[1]](client[2])
-            for client in cursor
+            for client in clients
         ]
 
     @classmethod

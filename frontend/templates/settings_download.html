@@ -42,8 +42,15 @@
 					<tr>
 						<th><label for="concurrent-direct-downloads-input">Concurrent <br>Direct Downloads</label></th>
 						<td>
-							<input type="number" id="concurrent-direct-downloads-input" min="1">
-							<p>The amount of direct downloads that are allowed to run at the same time.</p>
+							<input type="number" id="concurrent-direct-downloads-input" min="0">
+							<p>The amount of direct downloads (e.g. GetComics) that are allowed to run at the same time. Set to 0 for unlimited.</p>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="concurrent-external-downloads-input">Concurrent <br>Usenet/Torrent Downloads</label></th>
+						<td>
+							<input type="number" id="concurrent-external-downloads-input" min="0">
+							<p>The amount of usenet and torrent downloads that are sent to the download client at the same time. The rest waits in the queue of Kapowarr until there's room. Set to 0 for unlimited (send everything to the client right away).</p>
 						</td>
 					</tr>
 					<tr>

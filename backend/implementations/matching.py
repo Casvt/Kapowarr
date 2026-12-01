@@ -26,6 +26,22 @@ clean_title_regex = compile(
 )
 
 
+def normalise_title(title: str) -> str:
+    """Reduce a title to the form in which titles are compared. Two titles
+    match when their normalised forms are equal.
+
+    Args:
+        title (str): The title.
+
+    Returns:
+        str: The normalised title.
+    """
+    return clean_title_regex.sub(
+        '',
+        fully_normalise_string(title).lower()
+    ).replace(' ', '')
+
+
 def match_title(
     title1: str,
     title2: str,
@@ -43,15 +59,8 @@ def match_title(
     Returns:
         bool: Whether the titles match.
     """
-    clean_reference_title = clean_title_regex.sub(
-        '',
-        fully_normalise_string(title1).lower()
-    ).replace(' ', '')
-
-    clean_title = clean_title_regex.sub(
-        '',
-        fully_normalise_string(title2).lower()
-    ).replace(' ', '')
+    clean_reference_title = normalise_title(title1)
+    clean_title = normalise_title(title2)
 
     if allow_contains:
         return clean_title in clean_reference_title

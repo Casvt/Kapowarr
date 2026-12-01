@@ -159,6 +159,9 @@ class DBConnection(Connection, metaclass=DBConnectionManager):
             detect_types=PARSE_DECLTYPES
         )
         super().cursor().execute("PRAGMA foreign_keys = ON;")
+        # Safe in WAL mode (a power cut can lose the last commit, but never
+        # corrupts the database) and avoids waiting on the disk every commit
+        super().cursor().execute("PRAGMA synchronous = NORMAL;")
         return
 
     def cursor( # type: ignore
@@ -462,6 +465,8 @@ CREATE TABLE IF NOT EXISTS volume_files(
     FOREIGN KEY (file_id) REFERENCES files(id)
         ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS volume_files_volume_id_index
+    ON volume_files(volume_id);
 CREATE TABLE IF NOT EXISTS indexer_clients(
     id INTEGER PRIMARY KEY,
     enabled BOOL NOT NULL DEFAULT 1,
@@ -471,7 +476,10 @@ CREATE TABLE IF NOT EXISTS indexer_clients(
     url TEXT NOT NULL,
 
     gc_service_preference TEXT,
-    gc_avoid_large_downloads BOOL
+    gc_avoid_large_downloads BOOL,
+
+    api_key TEXT,
+    categories TEXT
 );
 CREATE TABLE IF NOT EXISTS external_download_clients(
     id INTEGER PRIMARY KEY,
@@ -482,7 +490,9 @@ CREATE TABLE IF NOT EXISTS external_download_clients(
     base_url TEXT NOT NULL,
     username VARCHAR(255),
     password VARCHAR(255),
-    api_token VARCHAR(255)
+    api_token VARCHAR(255),
+    category VARCHAR(255),
+    priority VARCHAR(20)
 );
 CREATE TABLE IF NOT EXISTS download_queue(
     id INTEGER PRIMARY KEY,

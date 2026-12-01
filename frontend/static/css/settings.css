@@ -245,6 +245,10 @@
 	box-shadow: 0 0 9px 0px #00000075;
 }
 
+.client-list > button.client-error {
+	outline: 2px solid var(--error-color);
+}
+
 .client-list > button::after {
 	content: '';
 	position: absolute;
