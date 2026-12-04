@@ -72,7 +72,10 @@ def discover_downloads() -> Dict[int, List[SearchResultData]]:
         for release in all_releases:
             if (
                 match_title(title, release["series"])
-                or match_title(alt_title or '', release["series"])
+                or (
+                    alt_title
+                    and match_title(alt_title, release["series"])
+                )
             ):
                 title_matches.setdefault(v_id, []).append(release)
 
