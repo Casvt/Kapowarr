@@ -227,9 +227,8 @@ class ComicVine:
         self,
         session: AsyncSession,
         url_path: str,
-        params: Dict[str, Any] = {},
-        default: Union[T, None] = None
-    ) -> Union[Dict[str, Any], T]:
+        params: Dict[str, Any] = {}
+    ) -> Dict[str, Any]:
         """Make an API call asynchronously (with error handling).
 
         Args:
@@ -242,20 +241,14 @@ class ComicVine:
                 are already included.
                 Defaults to {}.
 
-            default (Union[T, None], optional): Value to return if rate limit is
-                reached, instead of raising exception.
-                Defaults to None.
-
         Raises:
             CredentialInvalid: The API key is not valid.
-            MetadataSourceRateLimitReached: The rate limit is reached, and no
-                `default` is supplied.
+            MetadataSourceRateLimitReached: The rate limit is reached.
             MetadataSourceDataEntryNotFound: The ID doesn't map to any volume.
             MetadataSourceNotWorking: Something went wrong contacting CV.
 
         Returns:
-            Union[Dict[str, Any], T]: The raw API response or the value of
-                `default` on error.
+            Dict[str, Any]: The raw API response.
         """
         url_path = force_suffix('/' + url_path.lstrip('/'), '/')
 
@@ -290,8 +283,6 @@ class ComicVine:
             raise MetadataSourceDataEntryNotFound
 
         elif result['status_code'] == 107:
-            if default is not None:
-                return default
             raise MetadataSourceRateLimitReached
 
         return result
@@ -630,6 +621,7 @@ class ComicVine:
         # same time (one batch). Wait/cooldown in between batches. Spending time
         # fetching covers immediately after each batch increases cooldown.
         volume_infos = []
+        rate_limit_reached = False
         async with AsyncSession() as session:
             async for request_batch in self.__sleep_iter(
                 batched(formatted_cv_ids, 1000), 10
@@ -641,19 +633,26 @@ class ComicVine:
                         {
                             'field_list': self.volume_field_list,
                             'filter': f'id:{"|".join(id_batch)}'
-                        },
-                        {'results': []}
+                        }
                     )
                     for id_batch in batched(request_batch, 100)
                 )
-                responses = await gather(*tasks)
+                responses = await gather(*tasks, return_exceptions=True)
 
                 # Format volume responses and prep cover requests
-                batch_volumes: List[VolumeMetadata] = [
-                    self.__format_volume_output(result)
-                    for batch in responses
-                    for result in batch['results']
-                ]
+                batch_volumes: List[VolumeMetadata] = []
+                for batch in responses:
+                    if isinstance(batch, MetadataSourceRateLimitReached):
+                        rate_limit_reached = True
+                        continue
+
+                    if isinstance(batch, BaseException):
+                        raise batch
+
+                    batch_volumes.extend(
+                        map(self.__format_volume_output, batch["results"])
+                    )
+
                 cover_map: Dict[int, Any] = {
                     volume['comicvine_id']: session.get_content(
                         volume['cover_link'],
@@ -674,7 +673,19 @@ class ComicVine:
 
                 volume_infos.extend(batch_volumes)
 
-            return volume_infos
+                if rate_limit_reached:
+                    break
+
+        if rate_limit_reached:
+            StatusHandlers().report(
+                StatusType.CV_RATE_LIMIT, "fetch_volume"
+            )
+        else:
+            StatusHandlers().clear(
+                StatusType.CV_RATE_LIMIT, "fetch_volume"
+            )
+
+        return volume_infos
 
     async def fetch_issues(
         self,
@@ -713,6 +724,7 @@ class ComicVine:
             filter_string = "id:%s"
 
         issue_infos = []
+        rate_limit_reached = False
         async with AsyncSession() as session:
             for id_batch in batched(formatted_cv_ids, 50):
                 batch_filter = "|".join(id_batch)
@@ -725,14 +737,9 @@ class ComicVine:
                             'filter': filter_string % batch_filter
                         }
                     )
-                    StatusHandlers().clear(
-                        StatusType.CV_RATE_LIMIT, "fetch_issues"
-                    )
 
                 except MetadataSourceRateLimitReached:
-                    StatusHandlers().report(
-                        StatusType.CV_RATE_LIMIT, "fetch_issues"
-                    )
+                    rate_limit_reached = True
                     break
 
                 issue_infos.extend((
@@ -740,34 +747,55 @@ class ComicVine:
                     for r in results['results']
                 ))
 
-                if results['number_of_total_results'] > 100:
+                if results['number_of_total_results'] <= 100:
+                    continue
 
-                    async for offset_batch in self.__sleep_iter(batched(
-                        range(100, results['number_of_total_results'], 100), 10
-                    ), 10):
-
-                        tasks = (
-                            self.__call_api(
-                                session,
-                                '/issues',
-                                {
-                                    'field_list': self.issue_field_list,
-                                    'filter': filter_string % batch_filter,
-                                    'offset': offset
-                                },
-                                {'results': []}
-                            )
-                            for offset in offset_batch
+                async for offset_batch in self.__sleep_iter(batched(
+                    range(100, results['number_of_total_results'], 100), 10
+                ), 10):
+                    tasks = (
+                        self.__call_api(
+                            session,
+                            '/issues',
+                            {
+                                'field_list': self.issue_field_list,
+                                'filter': filter_string % batch_filter,
+                                'offset': offset
+                            }
                         )
-                        responses = await gather(*tasks)
+                        for offset in offset_batch
+                    )
+                    responses = await gather(*tasks, return_exceptions=True)
 
-                        for batch in responses:
-                            issue_infos.extend((
-                                self.__format_issue_output(r)
-                                for r in batch['results']
-                            ))
+                    for batch in responses:
+                        if isinstance(batch, MetadataSourceRateLimitReached):
+                            rate_limit_reached = True
+                            continue
 
-            return issue_infos
+                        if isinstance(batch, BaseException):
+                            raise batch
+
+                        issue_infos.extend((
+                            self.__format_issue_output(r)
+                            for r in batch['results']
+                        ))
+
+                    if rate_limit_reached:
+                        break
+
+                if rate_limit_reached:
+                    break
+
+        if rate_limit_reached:
+            StatusHandlers().report(
+                StatusType.CV_RATE_LIMIT, "fetch_issues"
+            )
+        else:
+            StatusHandlers().clear(
+                StatusType.CV_RATE_LIMIT, "fetch_issues"
+            )
+
+        return issue_infos
 
     async def fetch_extended_metadata_issues(
         self,
@@ -789,7 +817,6 @@ class ComicVine:
         LOGGER.debug(f'Fetching extended issue metadata for issue {cv_ids}')
 
         issue_infos: Dict[int, ExtendedIssueFileMetadata] = {}
-
         rate_limit_reached = False
         async with AsyncSession() as session:
             async for id_batch in self.__sleep_iter(batched(cv_ids, 10), 10):
@@ -797,17 +824,18 @@ class ComicVine:
                     self.__call_api(
                         session,
                         f'/issue/4000-{cv_id}',
-                        {'field_list': self.extended_issue_field_list},
-                        {'results': {}}
+                        {'field_list': self.extended_issue_field_list}
                     )
                     for cv_id in id_batch
                 )
-                responses = await gather(*tasks)
+                responses = await gather(*tasks, return_exceptions=True)
 
                 for cv_id, response in zip(id_batch, responses):
-                    if not response["results"]:
+                    if isinstance(response, MetadataSourceRateLimitReached):
                         rate_limit_reached = True
                         continue
+                    if isinstance(response, BaseException):
+                        raise response
 
                     issue_infos[cv_id] = self.__format_extended_metadata_output(
                         response["results"]
@@ -818,11 +846,11 @@ class ComicVine:
 
         if rate_limit_reached:
             StatusHandlers().report(
-                StatusType.CV_RATE_LIMIT, "fetch_extended_issue_metadata"
+                StatusType.CV_RATE_LIMIT, "fetch_issue"
             )
         else:
             StatusHandlers().clear(
-                StatusType.CV_RATE_LIMIT, "fetch_extended_issue_metadata"
+                StatusType.CV_RATE_LIMIT, "fetch_issue"
             )
 
         return issue_infos
