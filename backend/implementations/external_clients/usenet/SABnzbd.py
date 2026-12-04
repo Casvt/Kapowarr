@@ -4,7 +4,6 @@
 SABnzbd external download client (usenet).
 """
 
-from os.path import join, normpath
 from time import time
 from typing import Any, Dict, List, Union
 
@@ -19,31 +18,22 @@ from backend.base.logging import LOGGER
 from backend.implementations.external_client_manager import (
     BaseExternalClient, ExternalClients)
 
-QUEUE_STATE_MAPPING = {
-    "Queued": DownloadState.QUEUED_STATE,
-    "Grabbing": DownloadState.QUEUED_STATE,
-    "Fetching": DownloadState.QUEUED_STATE,
-    "Propagating": DownloadState.QUEUED_STATE,
-    "Paused": DownloadState.PAUSED_STATE,
-    "Downloading": DownloadState.DOWNLOADING_STATE,
-    "Checking": DownloadState.DOWNLOADING_STATE,
-}
-"SABnzbd queue slot status to download state"
-
-HISTORY_DONE = "Completed"
-HISTORY_FAILED = "Failed"
-"""
-Final SABnzbd history statuses. Any other history status (Verifying,
-Repairing, Extracting, Moving, Running, ...) means SABnzbd is still
-post-processing the download.
-"""
-
 
 @ExternalClients.register_client(
     DownloadType.USENET, 'SABnzbd',
-    (ECF.TITLE, ECF.ENABLED, ECF.BASE_URL, ECF.API_TOKEN)
+    (ECF.TITLE, ECF.ENABLED, ECF.BASE_URL, ECF.API_TOKEN, ECF.CATEGORY)
 )
 class SABnzbd(BaseExternalClient):
+    state_mapping = {
+        "Queued": DownloadState.QUEUED_STATE,
+        "Grabbing": DownloadState.QUEUED_STATE,
+        "Fetching": DownloadState.QUEUED_STATE,
+        "Propagating": DownloadState.QUEUED_STATE,
+        "Paused": DownloadState.PAUSED_STATE,
+        "Downloading": DownloadState.DOWNLOADING_STATE,
+        "Checking": DownloadState.DOWNLOADING_STATE,
+    }
+
     def __init__(self, client_id: int) -> None:
         super().__init__(client_id)
         self.ssn = Session()
@@ -51,7 +41,6 @@ class SABnzbd(BaseExternalClient):
         self.statuses: Dict[str, Union[Dict[str, Any], None]] = {}
         return
 
-    # region API
     @staticmethod
     def _api(
         ssn: Session,
@@ -125,43 +114,6 @@ class SABnzbd(BaseExternalClient):
             self.ssn, self._base_url, self._api_token, quiet, **params
         )
 
-    def _category_for_folder(self, target_folder: str) -> Union[str, None]:
-        """Find the SABnzbd category that downloads into the given folder.
-
-        Args:
-            target_folder (str): The folder (as SABnzbd sees it) that the
-                download should end up in.
-
-        Returns:
-            Union[str, None]: The name of the category, or `None` to use the
-                default category.
-        """
-        try:
-            config = self.__call(mode='get_config')['config']
-        except (ClientNotWorking, CredentialInvalid, KeyError):
-            return None
-
-        complete_dir = config.get('misc', {}).get('complete_dir', '')
-        target = normpath(target_folder)
-        for category in config.get('categories', []):
-            name = category.get('name')
-            folder = category.get('dir') or ''
-            if not name or name == '*' or not folder:
-                continue
-            path = folder if folder.startswith('/') else join(
-                complete_dir, folder
-            )
-            if normpath(path) == target:
-                return name
-
-        LOGGER.warning(
-            "No SABnzbd category downloads into %s, using the default "
-            "category. Add a category with that folder in SABnzbd, so "
-            "Kapowarr finds the downloads.",
-            target_folder
-        )
-        return None
-
     def find_download(self, download_name: str) -> Union[str, None]:
         """Find a download in the queue or history by its name.
 
@@ -210,7 +162,7 @@ class SABnzbd(BaseExternalClient):
         for nzo_id in ids:
             if nzo_id in in_queue:
                 slot = in_queue[nzo_id]
-                state = QUEUE_STATE_MAPPING.get(
+                state = self.state_mapping.get(
                     slot.get('status', ''),
                     DownloadState.DOWNLOADING_STATE
                 )
@@ -229,9 +181,9 @@ class SABnzbd(BaseExternalClient):
             elif nzo_id in in_history:
                 slot = in_history[nzo_id]
                 status = slot.get('status', '')
-                if status == HISTORY_DONE:
+                if status == "Completed":
                     state = DownloadState.IMPORTING_STATE
-                elif status == HISTORY_FAILED:
+                elif status == "Failed":
                     LOGGER.warning(
                         "SABnzbd download %s failed: %s",
                         nzo_id, slot.get('fail_message', '')
@@ -256,7 +208,6 @@ class SABnzbd(BaseExternalClient):
         self.last_update = time()
         return
 
-    # region Client
     def add_download(
         self,
         download_link: str,
@@ -280,9 +231,8 @@ class SABnzbd(BaseExternalClient):
         }
         if download_name:
             params['nzbname'] = download_name
-        category = self._category_for_folder(target_folder)
-        if category:
-            params['cat'] = category
+        if self._category:
+            params['cat'] = self._category or None
 
         result = self.__call(**params)
         nzo_ids = result.get('nzo_ids') or []
