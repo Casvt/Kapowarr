@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from dataclasses import _MISSING_TYPE, asdict, dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from time import time
 
@@ -317,10 +317,7 @@ class Settings(metaclass=Singleton):
         Returns:
             Any: The default value.
         """
-        if not isinstance(
-            SettingsValues.__dataclass_fields__[key].default_factory,
-            _MISSING_TYPE
-        ):
+        if callable(SettingsValues.__dataclass_fields__[key].default_factory):
             return SettingsValues.__dataclass_fields__[key].default_factory()
 
         else:
