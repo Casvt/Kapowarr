@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Dict
 
 from backend.base.definitions import (BlocklistReason,
                                       DownloadState, FileConstants)
-from backend.base.files import (copy_directory, delete_file_folder,
+from backend.base.files import (copy, copy_directory, delete_file_folder,
                                 rename_file, set_detected_extension)
 from backend.base.logging import LOGGER
 from backend.implementations.blocklist import add_to_blocklist
@@ -125,15 +125,18 @@ class PostProcessingContext:
         self.download.files = [file_dest]
         return
 
-    def move_torrent_to_dest(self) -> None:
+    def move_external_to_dest(self) -> None:
         """
-        Move folder downloaded using torrent from download folder to
-        final destination, extract files, scan them, rename them.
+        Move file or folder downloaded using an external download client from
+        download folder to final destination, extract files, scan them,
+        rename them.
         """
         if not exists(self.download.files[0]):
             return
 
         self.move_to_dest()
+        if isfile(self.download.files[0]):
+            return
 
         self.download.files = extract_files_from_folder(
             self.download.files[0],
@@ -159,7 +162,7 @@ class PostProcessingContext:
 
         return
 
-    def copy_file_torrent(self) -> None:
+    def copy_seeding_external(self) -> None:
         "Copy downloaded files to dest. Change download.file to copy."
         if not exists(self.download.files[0]):
             return
@@ -175,6 +178,16 @@ class PostProcessingContext:
                 f'The file/folder {file_dest} already exists; replacing with downloaded file'
             )
             delete_file_folder(file_dest)
+
+        if isfile(self.download.files[0]):
+            copy(self.download.files[0], file_dest)
+            self.download.files = [file_dest]
+            scan_files(
+                self.download.volume_id,
+                filepath_filter=self.download.files,
+                update_websocket=True
+            )
+            return
 
         copy_directory(self.download.files[0], file_dest)
 
@@ -323,7 +336,7 @@ class PostProcessor:
         return
 
 
-class PostProcessorTorrentsComplete(PostProcessor):
+class PostProcessorExternalComplete(PostProcessor):
     def success(self) -> None:
         LOGGER.info(
             f'Postprocessing of successful download: {self.download.id}'
@@ -331,7 +344,7 @@ class PostProcessorTorrentsComplete(PostProcessor):
         self.ctx.remove_from_queue()
         self.ctx.add_to_history()
         commit()
-        self.ctx.move_torrent_to_dest()
+        self.ctx.move_external_to_dest()
         commit()
         self.ctx.convert_file()
         self.ctx.export_metadata()
@@ -339,7 +352,7 @@ class PostProcessorTorrentsComplete(PostProcessor):
         return
 
 
-class PostProcessorTorrentsCopy(PostProcessor):
+class PostProcessorExternalCopySeeding(PostProcessor):
     def success(self) -> None:
         LOGGER.info(
             f'Postprocessing of successful download: {self.download.id}'
@@ -353,7 +366,7 @@ class PostProcessorTorrentsCopy(PostProcessor):
         LOGGER.info(f'Postprocessing of seeding download: {self.download.id}')
         self.ctx.add_to_history()
         commit()
-        self.ctx.copy_file_torrent()
+        self.ctx.copy_seeding_external()
         commit()
         self.ctx.convert_file()
         self.ctx.export_metadata()

@@ -100,7 +100,10 @@ class UsenetDownload(ExternalDownload, BaseDirectDownload):
                 raise e
 
         self._filename_body = ''
-        if settings.rename_downloaded_files:
+        if not settings.rename_downloaded_files:
+            self._filename_body = web_title
+
+        if not self._filename_body:
             try:
                 self._filename_body = generate_issue_name(
                     volume.get_data(),
@@ -112,7 +115,7 @@ class UsenetDownload(ExternalDownload, BaseDirectDownload):
                     raise e
 
         if not self._filename_body:
-            self._filename_body = web_title or 'usenet download'
+            self._filename_body = "Usenet Download"
 
         # The name the job gets in the usenet client, which becomes the name
         # of the folder it unpacks into
@@ -146,7 +149,7 @@ class UsenetDownload(ExternalDownload, BaseDirectDownload):
         self._speed = status['speed']
         self._size = status['size']
 
-        if status.get('storage'):
+        if status['storage']:
             # Where the client put the files, translated to our filesystem.
             # For a job with one file, SABnzbd reports that file instead of
             # the job folder; the import expects the folder.
@@ -154,9 +157,8 @@ class UsenetDownload(ExternalDownload, BaseDirectDownload):
                 self._external_client.id,
                 status['storage']
             )
-            if isfile(storage):
-                storage = dirname(storage)
             self._files = [storage]
+            self._download_folder = dirname(storage)
 
         if self.state not in (
             DownloadState.CANCELED_STATE,

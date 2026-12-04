@@ -19,17 +19,17 @@ from backend.base.custom_exceptions import (ClientNotWorking,
 from backend.base.definitions import (BlocklistReason, Constants, Download,
                                       DownloadClientIdentifier,
                                       DownloadService, DownloadState,
-                                      DownloadType,
                                       EnqueuingDownloadFailureReason,
                                       ExternalDownload, SeedingHandling)
 from backend.base.files import create_folder, delete_file_folder
 from backend.base.helpers import CommaList, Singleton
 from backend.base.logging import LOGGER
 from backend.features.post_processing import (PostProcessor,
-                                              PostProcessorTorrentsComplete,
-                                              PostProcessorTorrentsCopy)
+                                              PostProcessorExternalComplete,
+                                              PostProcessorExternalCopySeeding)
 from backend.implementations.blocklist import add_to_blocklist
 from backend.implementations.download_client_manager import DownloadClients
+from backend.implementations.download_clients.Torrent import TorrentDownload
 from backend.implementations.download_prepper_manager import DownloadPreppers
 from backend.implementations.external_client_manager import ExternalClients
 from backend.implementations.indexer_client_manager import IndexerClients
@@ -428,19 +428,19 @@ class DownloadHandler(metaclass=Singleton):
 
         ws = WebSocket()
         status_event = QueueStatusEvent(download)
-        seeding_handling = self.settings.sv.seeding_handling
-        if download.external_client.download_type == DownloadType.USENET:
-            # Nothing to seed: import the files as soon as the client is done
-            seeding_handling = SeedingHandling.COMPLETE
+        if isinstance(download, TorrentDownload):
+            seeding_handling = self.settings.sv.seeding_handling
+            if seeding_handling == SeedingHandling.COMPLETE:
+                pp = PostProcessorExternalComplete(download)
 
-        if seeding_handling == SeedingHandling.COMPLETE:
-            pp = PostProcessorTorrentsComplete(download)
+            elif seeding_handling == SeedingHandling.COPY:
+                pp = PostProcessorExternalCopySeeding(download)
 
-        elif seeding_handling == SeedingHandling.COPY:
-            pp = PostProcessorTorrentsCopy(download)
+            else:
+                assert_never(seeding_handling)
 
         else:
-            assert_never(seeding_handling)
+            pp = PostProcessorExternalComplete(download)
 
         # When seeding_handling is 'copy', keep track of whether we already
         # copied the files
@@ -466,7 +466,8 @@ class DownloadHandler(metaclass=Singleton):
                 break
 
             elif (
-                seeding_handling == SeedingHandling.COPY
+                isinstance(download, TorrentDownload)
+                and isinstance(pp, PostProcessorExternalCopySeeding)
                 and download.state == DownloadState.SEEDING_STATE
                 and not files_copied
             ):

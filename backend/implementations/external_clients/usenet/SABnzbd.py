@@ -141,8 +141,10 @@ class SABnzbd(BaseExternalClient):
             self.last_update = time()
             return
 
-        queue = self.__call(mode='queue', nzo_ids=','.join(ids))\
+        queue = (
+            self.__call(mode='queue', nzo_ids=','.join(ids))
             .get('queue', {})
+        )
         speed = float(queue.get('kbpersec') or 0) * 1024
         in_queue: Dict[str, Dict[str, Any]] = {
             slot['nzo_id']: slot
