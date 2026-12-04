@@ -59,6 +59,10 @@ class BaseExternalClient(ExternalDownloadClient):
     def api_token(self) -> Union[str, None]:
         return self._api_token
 
+    @property
+    def category(self) -> Union[str, None]:
+        return self._category
+
     def __init__(self, client_id: int) -> None:
         self._id = client_id
         data = get_db().execute("""
@@ -66,8 +70,8 @@ class BaseExternalClient(ExternalDownloadClient):
                 enabled,
                 download_type, client_type,
                 title, base_url,
-                username, password,
-                api_token
+                username, password, api_token,
+                category
             FROM external_download_clients
             WHERE id = ?
             LIMIT 1;
@@ -80,6 +84,7 @@ class BaseExternalClient(ExternalDownloadClient):
         self._username = data['username']
         self._password = data['password']
         self._api_token = data['api_token']
+        self._category = data['category']
         return
 
     def get_client_data(self) -> ExternalDownloadClientData:
@@ -93,7 +98,8 @@ class BaseExternalClient(ExternalDownloadClient):
             'base_url': self._base_url,
             'username': self._username,
             'password': self._password,
-            'api_token': self._api_token
+            'api_token': self._api_token,
+            'category': self._category
         }
 
     def update_client(self, data: Mapping[str, Any]) -> None:
@@ -159,7 +165,8 @@ class BaseExternalClient(ExternalDownloadClient):
                 base_url = :base_url,
                 username = :username,
                 password = :password,
-                api_token = :api_token
+                api_token = :api_token,
+                category = :category
             WHERE id = :id;
             """,
             {
@@ -173,6 +180,7 @@ class BaseExternalClient(ExternalDownloadClient):
         self._username = filtered_data[ECF.USERNAME.value]
         self._password = filtered_data[ECF.PASSWORD.value]
         self._api_token = filtered_data[ECF.API_TOKEN.value]
+        self._category = filtered_data[ECF.CATEGORY.value]
 
         return
 
@@ -364,7 +372,8 @@ class ExternalClients:
         base_url: str,
         username: Union[str, None],
         password: Union[str, None],
-        api_token: Union[str, None]
+        api_token: Union[str, None],
+        category: Union[str, None]
     ) -> ExternalDownloadClient:
         """Add an external client.
 
@@ -390,6 +399,9 @@ class ExternalClients:
 
             api_token (Union[str, None]): The api token to use when authenticating
                 to the client.
+                Allowed to be `None` if not applicable.
+
+            category (Union[str, None]): The category to give the downloads.
                 Allowed to be `None` if not applicable.
 
         Raises:
@@ -439,7 +451,8 @@ class ExternalClients:
             'base_url': normalise_base_url(base_url),
             'username': username,
             'password': password,
-            'api_token': api_token
+            'api_token': api_token,
+            'category': category
         }
         data = {
             k: v if k in allowed_keys else None
@@ -456,12 +469,14 @@ class ExternalClients:
                 enabled,
                 download_type, client_type,
                 title, base_url,
-                username, password, api_token
+                username, password, api_token,
+                category
             ) VALUES (
                 :enabled,
                 :download_type, :client_type,
                 :title, :base_url,
-                :username, :password, :api_token
+                :username, :password, :api_token,
+                :category
             );
             """,
             data
@@ -491,8 +506,8 @@ class ExternalClients:
                     id, enabled,
                     download_type, client_type,
                     title, base_url,
-                    username, password,
-                    api_token
+                    username, password, api_token,
+                    category
                 FROM external_download_clients
                 ORDER BY title, id;
                 """

@@ -139,9 +139,6 @@ class Constants:
     EXTERNAL_CLIENT_UPDATE_INTERVAL = 30 # seconds
     "The interval in seconds between status updates from external clients"
 
-    EXTERNAL_DOWNLOAD_TAG = "kapowarr"
-    "The tag to give to downloads at external clients"
-
 
 class FileConstants:
     IMAGE_EXTENSIONS = (
@@ -568,6 +565,7 @@ class ExternalClientField(BaseEnum):
     USERNAME = "username"
     PASSWORD = "password"
     API_TOKEN = "api_token"
+    CATEGORY = "category"
 
 
 class GCDownloadService(BaseEnum):
@@ -854,6 +852,7 @@ class ExternalDownloadClientData(TypedDict):
     username: Union[str, None]
     password: Union[str, None]
     api_token: Union[str, None]
+    category: Union[str, None]
 
 
 class ClientTestResult(TypedDict):

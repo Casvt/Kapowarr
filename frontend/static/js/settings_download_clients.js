@@ -58,6 +58,26 @@ function createApiTokenInput(id) {
 	return token_row;
 };
 
+function createCategoryInput(id) {
+	const cat_row = document.createElement('tr');
+	const cat_header = document.createElement('th');
+	const cat_label = document.createElement('label');
+	cat_label.innerText = 'Category';
+	cat_label.setAttribute('for', id);
+	cat_header.appendChild(cat_label);
+	cat_row.appendChild(cat_header)
+	const cat_container = document.createElement('td');
+	const cat_input = document.createElement('input');
+	cat_input.type = 'text'
+	cat_input.id = id;
+	cat_container.appendChild(cat_input);
+	const cat_desc = document.createElement("p");
+	cat_desc.innerText = "Adding a category specific to Kapowarr avoids conflicts with unrelated non-Kapowarr downloads. Using a category is optional, but strongly recommended";
+	cat_container.appendChild(cat_desc);
+	cat_row.appendChild(cat_container);
+	return cat_row;
+};
+
 function loadEditTorrent(api_key, id) {
 	const form = document.querySelector('#edit-torrent-form tbody');
 	form.dataset.id = id;
@@ -105,6 +125,13 @@ function loadEditTorrent(api_key, id) {
 				client_data.result.api_token || '';
 			form.appendChild(token_input);
 		};
+		
+		if (client_options.includes('category')) {
+			const cat_input = createCategoryInput('edit-cat-input');
+			cat_input.querySelector('input').value =
+				client_data.result.category || '';
+			form.appendChild(cat_input);
+		}
 
 		showWindow('edit-torrent-window');
 	});
@@ -125,7 +152,8 @@ function saveEditTorrent() {
 				base_url: form.querySelector('#edit-baseurl-input').value,
 				username: form.querySelector('#edit-username-input')?.value || null,
 				password: form.querySelector('#edit-password-input')?.value || null,
-				api_token: form.querySelector('#edit-token-input')?.value || null
+				api_token: form.querySelector('#edit-token-input')?.value || null,
+				category: form.querySelector('#edit-cat-input')?.value || null
 			};
 			sendAPI('PUT', `/externalclients/${id}`, api_key, {}, data)
 			.then(response => {
@@ -244,6 +272,9 @@ function loadAddTorrent(api_key, client_type, download_type = 2) {
 		if (client_options.includes('api_token'))
 			form.appendChild(createApiTokenInput('add-token-input'));
 
+		if (client_options.includes('category'))
+			form.appendChild(createCategoryInput('add-cat-input'));
+
 		showWindow('add-torrent-window');
 	});
 };
@@ -264,10 +295,11 @@ function saveAddTorrent() {
 				base_url: form.querySelector('#add-baseurl-input').value,
 				username: form.querySelector('#add-username-input')?.value || null,
 				password: form.querySelector('#add-password-input')?.value || null,
-				api_token: form.querySelector('#add-token-input')?.value || null
+				api_token: form.querySelector('#add-token-input')?.value || null,
+				category: form.querySelector('#add-cat-input')?.value || null
 			};
 			sendAPI('POST', '/externalclients', api_key, {}, data)
-			.then(response => {
+			.then(() => {
 				loadTorrentClients(api_key);
 				closeWindow();
 			})

@@ -18,7 +18,11 @@ from backend.internals.settings import Settings
 
 @ExternalClients.register_client(
     DownloadType.TORRENT, 'qBittorrent',
-    (ECF.TITLE, ECF.ENABLED, ECF.BASE_URL, ECF.USERNAME, ECF.PASSWORD)
+    (
+        ECF.TITLE, ECF.ENABLED,
+        ECF.BASE_URL, ECF.USERNAME, ECF.PASSWORD,
+        ECF.CATEGORY
+    )
 )
 class qBittorrent(BaseExternalClient):
     state_mapping = {
@@ -223,7 +227,7 @@ class qBittorrent(BaseExternalClient):
         files = {
             'urls': (None, download_link),
             'savepath': (None, target_folder),
-            'category': (None, Constants.EXTERNAL_DOWNLOAD_TAG)
+            'category': (None, self._category)
         }
 
         try:

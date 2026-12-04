@@ -1330,3 +1330,21 @@ def _migrate_add_issue_site_url() -> None:
     get_db().execute("ALTER TABLE issues ADD COLUMN site_url TEXT;")
 
     return
+
+
+@DatabaseMigrationHandler.register_handler(53)
+def _migrate_add_download_client_category() -> None:
+    cursor = get_db()
+    cursor.execute(
+        "ALTER TABLE external_download_clients ADD COLUMN category VARCHAR(255);"
+    )
+    cursor.execute("""
+        UPDATE external_download_clients
+        SET category = ?
+        WHERE download_type = 2 AND client_type = 'qBittorrent'
+            OR download_type = 3 AND client_type = 'SABnzbd';
+        """,
+        ("kapowarr",)
+    )
+
+    return
