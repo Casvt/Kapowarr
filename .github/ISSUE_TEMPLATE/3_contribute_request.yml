@@ -1,6 +1,6 @@
-name: Contribute Request
+name: Contribution Request
 description: Announce that you want to contribute to the project
-labels: ["contributing"]
+type: Contribution Request
 body:
 - type: textarea
   attributes:

@@ -1,6 +1,6 @@
 name: Bug Report
 description: Create a report for a bug or inconsistency that you found
-labels: ["bug"]
+type: Bug
 body:
 - type: checkboxes
   attributes:

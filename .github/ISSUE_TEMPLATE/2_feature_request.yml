@@ -1,6 +1,6 @@
 name: Feature Request
 description: Suggest a feature or change for this project
-labels: ["enhancement"]
+type: Enhancement
 body:
 - type: checkboxes
   attributes:
