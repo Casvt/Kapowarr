@@ -63,6 +63,7 @@ function redirect() {
 		&& redirectValue.startsWith(`${url_base}/`)
 		&& !redirectValue.startsWith("//")
 		&& !redirectValue.startsWith("\\")
+		&& !redirectValue.startsWith("/\\")
 		// ASCII control characters
 		&& !/[\u0000-\u001F]/.test(redirectValue)
 		|| redirectValue === url_base
