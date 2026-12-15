@@ -13,7 +13,8 @@ from backend.base.definitions import (BrokenClientReason, DownloadType,
                                       IndexerClientField as ICF, QueryResult,
                                       SearchQuery, SearchResultData)
 from backend.base.file_extraction import extract_filename_data
-from backend.base.helpers import AsyncSession, Session, build_magnet_link
+from backend.base.helpers import (AsyncSession, CommaList,
+                                  Session, build_magnet_link)
 from backend.implementations.indexer_client_manager import (BaseIndexerClient,
                                                             IndexerClients)
 
@@ -127,7 +128,7 @@ class TorznabIndexer(BaseIndexerClient):
                 'apikey': self._api_key,
                 'extended': 1,
                 'q': query['query'],
-                'cat': str(self._categories or [])
+                'cat': str(self._categories or CommaList(''))
             },
             quiet_fail=True
         )
@@ -156,7 +157,7 @@ class TorznabIndexer(BaseIndexerClient):
                 "apikey": self._api_key,
                 "extended": 1,
                 "q": "",
-                "cat": str(self._categories or [])
+                "cat": str(self._categories or CommaList(''))
             },
             quiet_fail=True
         )

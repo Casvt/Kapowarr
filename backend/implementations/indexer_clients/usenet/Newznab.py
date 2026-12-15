@@ -13,7 +13,7 @@ from backend.base.definitions import (BrokenClientReason, DownloadType,
                                       IndexerClientField as ICF, QueryResult,
                                       SearchQuery, SearchResultData)
 from backend.base.file_extraction import extract_filename_data
-from backend.base.helpers import AsyncSession, Session
+from backend.base.helpers import AsyncSession, CommaList, Session
 from backend.implementations.indexer_client_manager import (BaseIndexerClient,
                                                             IndexerClients)
 
@@ -110,7 +110,7 @@ class NewznabIndexer(BaseIndexerClient):
             params={
                 't': 'search',
                 'q': query['query'],
-                'cat': str(self._categories or []),
+                'cat': str(self._categories or CommaList('')),
                 'offset': offset,
                 'limit': PAGE_SIZE,
                 'extended': 1,
@@ -164,7 +164,7 @@ class NewznabIndexer(BaseIndexerClient):
             params={
                 't': 'search',
                 'q': '',
-                'cat': str(self._categories or []),
+                'cat': str(self._categories or CommaList('')),
                 'limit': PAGE_SIZE,
                 'extended': 1,
                 'apikey': self._api_key

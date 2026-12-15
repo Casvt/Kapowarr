@@ -151,7 +151,6 @@ function createCategoriesInput(inputId) {
 	const container = document.createElement('td');
 	const input = document.createElement('input');
 	input.type = 'text'
-	input.required = true
 	input.value = "7030"
 	input.id = inputId;
 	container.appendChild(input);
@@ -241,6 +240,10 @@ function saveEditIndexer() {
 			if (prefTable)
 				gcServicePreference = [...prefTable].map(e => e.value)
 
+			let cat = form.querySelector("#edit-cat-input")?.value.split(",")
+			if (cat && cat[0] === "")
+				cat = []
+
 			const data = {
 				title: form.querySelector('#edit-title-input').value,
 				enabled: form.querySelector('#edit-enabled-input').checked,
@@ -249,7 +252,7 @@ function saveEditIndexer() {
 				gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
 				api_path: form.querySelector("#edit-api-path-input")?.value,
 				api_key: form.querySelector("#edit-api-key-input")?.value,
-				categories: form.querySelector("#edit-cat-input")?.value.split(",")
+				categories: cat
 			};
 			sendAPI('PUT', `/indexers/${indexerId}`, apiKey, {}, data)
 			.then(() => {
@@ -272,6 +275,10 @@ async function testEditIndexer(apiKey) {
 	if (prefTable)
 		gcServicePreference = [...prefTable].map(e => e.value)
 
+	let cat = form.querySelector("#edit-cat-input")?.value.split(",")
+	if (cat && cat[0] === "")
+		cat = []
+
 	const data = {
 		download_type: parseInt(form.dataset.download_type),
 		client_type: form.dataset.type,
@@ -282,7 +289,7 @@ async function testEditIndexer(apiKey) {
 		gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
 		api_path: form.querySelector("#edit-api-path-input")?.value,
 		api_key: form.querySelector("#edit-api-key-input")?.value,
-		categories: form.querySelector("#edit-cat-input")?.value.split(",")
+		categories: cat
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
@@ -383,6 +390,10 @@ function saveAddIndexer() {
 			if (prefTable)
 				gcServicePreference = [...prefTable].map(e => e.value)
 
+			let cat = form.querySelector("#add-cat-input")?.value.split(",")
+			if (cat && cat[0] === "")
+				cat = []
+
 			const data = {
 				download_type: parseInt(form.dataset.download_type),
 				client_type: form.dataset.type,
@@ -393,7 +404,7 @@ function saveAddIndexer() {
 				gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
 				api_path: form.querySelector("#add-api-path-input")?.value,
 				api_key: form.querySelector("#add-api-key-input")?.value,
-				categories: form.querySelector("#add-cat-input")?.value.split(",")
+				categories: cat
 			};
 			sendAPI('POST', '/indexers', apiKey, {}, data)
 			.then(() => {
@@ -425,6 +436,10 @@ async function testAddIndexer(apiKey) {
 	if (prefTable)
 		gcServicePreference = [...prefTable].map(e => e.value)
 
+	let cat = form.querySelector("#add-cat-input")?.value.split(",")
+	if (cat && cat[0] === "")
+		cat = []
+
 	const data = {
 		download_type: parseInt(form.dataset.download_type),
 		client_type: form.dataset.type,
@@ -435,7 +450,7 @@ async function testAddIndexer(apiKey) {
 		gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
 		api_path: form.querySelector("#add-api-path-input")?.value,
 		api_key: form.querySelector("#add-api-key-input")?.value,
-		categories: form.querySelector("#add-cat-input")?.value.split(",")
+		categories: cat
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
