@@ -677,6 +677,68 @@ class ComicVine:
 
             return issue_infos
 
+    async def fetch_week_issues(
+        self,
+        start_date: str,
+        end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Fetch issues whose store_date falls within [start_date, end_date] (YYYY-MM-DD)."""
+        LOGGER.debug(f'Fetching weekly issues from {start_date} to {end_date}')
+        date_filter = f'store_date:{start_date}|{end_date}'
+        fields = (
+            'id,name,issue_number,store_date,cover_date,'
+            'volume,image,site_detail_url'
+        )
+        week_issues: List[Dict[str, Any]] = []
+
+        async with AsyncSession() as session:
+            try:
+                first_page = await self.__call_api(
+                    session,
+                    '/issues',
+                    {
+                        'field_list': fields,
+                        'filter': date_filter,
+                        'sort': 'store_date:asc'
+                    },
+                    {'results': [], 'number_of_total_results': 0}
+                )
+                StatusHandlers().clear(
+                    StatusType.CV_RATE_LIMIT, "fetch_week_issues"
+                )
+            except MetadataSourceRateLimitReached:
+                StatusHandlers().report(
+                    StatusType.CV_RATE_LIMIT, "fetch_week_issues"
+                )
+                return []
+
+            week_issues.extend(first_page.get('results', []))
+            total = first_page.get('number_of_total_results', 0)
+
+            if total > 100:
+                async for offset_batch in self.__sleep_iter(
+                    batched(range(100, total, 100), 10), 10
+                ):
+                    tasks = (
+                        self.__call_api(
+                            session,
+                            '/issues',
+                            {
+                                'field_list': fields,
+                                'filter': date_filter,
+                                'sort': 'store_date:asc',
+                                'offset': offset
+                            },
+                            {'results': []}
+                        )
+                        for offset in offset_batch
+                    )
+                    responses = await gather(*tasks)
+                    for batch in responses:
+                        week_issues.extend(batch.get('results', []))
+
+        return week_issues
+
     async def __search_volume(
         self, query: str
     ) -> List[Dict[str, Any]]:

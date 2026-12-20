@@ -64,6 +64,12 @@
 	<div class="nav-main">
 		<div id="nav-bar">
 			<nav>
+                                <a
+                                    href="{{url_base}}/this-week"
+                                    class="{% if request.path == '/this-week' %}current-nav{% endif %}"
+                                >
+                                    This Week
+                                </a>
 				<a
 					href="{{url_base}}/"
 					class="{% if request.path == '/' or request.path.startswith('/volumes/') %}current-nav{% endif %}"

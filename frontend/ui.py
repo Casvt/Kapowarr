@@ -60,6 +60,9 @@ def ui_manifest():
 def ui_login():
     return render('login.html')
 
+@ui.route('/this-week', methods=methods)
+def ui_this_week():
+    return render('this_week.html')
 
 @ui.route('/', methods=methods)
 def ui_volumes():

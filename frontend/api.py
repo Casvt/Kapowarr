@@ -29,6 +29,7 @@ from backend.features.library_import import (import_library,
                                              propose_library_import)
 from backend.features.mass_edit import MassEditorActionManager
 from backend.features.search_full import manual_search
+from backend.features.this_week import get_this_week_releases
 from backend.features.tasks import (TaskHandler, delete_task_history,
                                     get_task_history)
 from backend.implementations.blocklist import (add_to_blocklist,
@@ -930,6 +931,17 @@ def api_library_import():
 
         import_library(data, rename_files)
         return return_api({}, code=201)
+# this week
+@api.route('/this-week', methods=['GET'])
+@error_handler
+@auth
+def api_this_week():
+    week_offset_raw = request.args.get('week_offset', '0')
+    try:
+        week_offset = int(week_offset_raw)
+    except ValueError:
+        week_offset = 0
+    return return_api(get_this_week_releases(week_offset))
 
 
 # region Library + Volumes

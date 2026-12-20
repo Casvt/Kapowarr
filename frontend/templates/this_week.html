@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}This Week{% endblock %}
+{% block css %}
+<style>
+    :root {
+        --tw-entry-width: clamp(7.5rem, 12vw, 9.5rem);
+        --tw-grid-gap: 1rem;
+        --tw-card-radius: 2px;
+        --tw-bar-height: 4px;
+        --tw-accent-bg: #f4c430;
+        --tw-accent-fg: #111111;
+        --tw-status-downloaded: #2ecc71;
+        --tw-status-library: #f1c40f;
+        --tw-status-none: #555555;
+    }
+
+    .tw-scroll-area {
+        padding: 1rem 1.25rem 1.5rem;
+        box-sizing: border-box;
+    }
+
+    .tw-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .tw-header-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.75rem;
+    }
+
+    .tw-header h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 1.2;
+    }
+
+    #week-range {
+        font-size: 0.9rem;
+        opacity: 0.85;
+    }
+
+    .this-week-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+    }
+
+    .this-week-controls button {
+        cursor: pointer;
+        padding: 0.3rem 0.65rem;
+        border-radius: var(--tw-card-radius);
+        border: 1px solid var(--border-color, #555555);
+        background: var(--button-background-color, #2b2b2b);
+        color: #ffffff;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+
+    .this-week-controls button:hover,
+    .this-week-controls button:focus-visible {
+        color: #ffffff;
+        filter: brightness(1.12);
+    }
+    .tw-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(var(--tw-entry-width), 1fr));
+        gap: var(--tw-grid-gap);
+        align-items: start;
+        width: 100%;
+    }
+
+    .tw-card {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background: var(--card-background-color, rgba(255, 255, 255, 0.04));
+        border-radius: var(--tw-card-radius);
+        overflow: hidden;
+    }
+
+    .tw-cover {
+        display: block;
+        width: 100%;
+        aspect-ratio: 2 / 3;
+        object-fit: cover;
+        border-radius: var(--tw-card-radius);
+        background-color: #222222;
+    }
+
+    .tw-status-bar {
+        width: 100%;
+        height: var(--tw-bar-height);
+        background-color: var(--tw-status-none);
+    }
+
+    .tw-status-bar.is-downloaded {
+        background-color: var(--tw-status-downloaded);
+    }
+
+    .tw-status-bar.is-in-library {
+        background-color: var(--tw-status-library);
+    }
+
+    .tw-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        padding: 0.5rem 0.55rem 0.6rem;
+        min-width: 0;
+    }
+
+    .tw-title-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.4rem;
+        min-width: 0;
+    }
+
+    .tw-add-btn {
+        flex-shrink: 0;
+        cursor: pointer;
+        padding: 0.18rem 0.45rem;
+        border: none;
+        border-radius: var(--tw-card-radius);
+        background-color: var(--tw-accent-bg);
+        color: var(--tw-accent-fg);
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    .tw-add-btn:disabled {
+        opacity: 0.65;
+        cursor: default;
+    }
+
+    .tw-lib-pill {
+        flex-shrink: 0;
+        padding: 0.15rem 0.4rem;
+        border-radius: var(--tw-card-radius);
+        background-color: rgba(46, 204, 113, 0.18);
+        color: var(--tw-status-downloaded);
+        font-size: 0.72rem;
+        font-weight: 600;
+        line-height: 1.2;
+    }
+
+    .tw-title {
+        font-size: 0.88rem;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
+    .tw-meta {
+        font-size: 0.76rem;
+        opacity: 0.8;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+</style>
+{% endblock %}
+{% block main %}
+<main>
+    <div class="tw-scroll-area">
+        <div class="tw-header">
+            <div class="tw-header-left">
+                <h1>This Week</h1>
+                <div id="week-range"></div>
+            </div>
+            <div class="this-week-controls">
+                <button id="prev-week-btn" type="button">Previous Week</button>
+                <button id="curr-week-btn" type="button">Current Week</button>
+                <button id="next-week-btn" type="button">Next Week</button>
+                <label>
+                    <input type="checkbox" id="only-library-toggle"> Only in library
+                </label>
+            </div>
+        </div>
+        <div id="this-week-list">Loading releases...</div>
+    </div>
+</main>
+<script src="{{url_base}}/static/js/this_week.js"></script>
+{% endblock %}
