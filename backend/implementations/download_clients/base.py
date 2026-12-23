@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from os.path import basename, join, sep, splitext
+from os.path import basename, join, sep
 from re import IGNORECASE, compile
 from threading import Thread
 from time import perf_counter
@@ -16,6 +16,7 @@ from backend.base.definitions import (Constants, Download,
                                       DownloadLinkRejectedReason,
                                       DownloadService, DownloadState,
                                       FileConstants)
+from backend.base.files import extensionless_filepath
 from backend.base.helpers import Session, normalize_download_link_to_filename
 from backend.base.logging import LOGGER
 from backend.implementations.naming import generate_issue_name
@@ -255,8 +256,7 @@ class BaseDirectDownload(Download):
             link,
             Settings().sv.replace_illegal_characters
         )
-        if filename.endswith(FileConstants.SCANNABLE_EXTENSIONS):
-            filename = splitext(filename)[0]
+        filename = extensionless_filepath(filename)
         return filename
 
     def _extract_extension(self, response: Union[Response, None]) -> str:

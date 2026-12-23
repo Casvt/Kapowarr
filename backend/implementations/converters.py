@@ -19,7 +19,8 @@ from backend.base.file_extraction import extract_filename_data
 from backend.base.files import (archive_contains_issues, create_folder,
                                 create_zip_archive,
                                 delete_empty_parent_folders,
-                                delete_file_folder, list_files, rename_file,
+                                delete_file_folder, extensionless_filepath,
+                                list_files, recognize_extension, rename_file,
                                 set_detected_extension)
 from backend.base.helpers import run_rar
 from backend.base.logging import LOGGER
@@ -90,7 +91,9 @@ def extract_files_from_folder(
                 basename(file)
             )
 
-        dest = splitext(dest)[0] + splitext(set_detected_extension(file))[1]
+        dest = extensionless_filepath(dest) + recognize_extension(
+            set_detected_extension(file)
+        )
 
         rename_file(file, dest)
         result.append(dest)
@@ -115,14 +118,16 @@ class ProposedConversion:
             target_format (str): The format that the file will end up being in.
         """
         self.filepath = filepath
-        self.source_format = splitext(filepath)[1].lower().lstrip('.')
+        self.source_format = recognize_extension(filepath).lower().lstrip('.')
         self.target_format = target_format
         self.converter = converter
 
         if target_format == 'folder':
             self.new_filepath = None
         else:
-            self.new_filepath = splitext(filepath)[0] + '.' + target_format
+            self.new_filepath = (
+                filepath[:-len(self.source_format) - 1] + '.' + target_format
+            )
 
         return
 
@@ -248,7 +253,7 @@ class ConvertersManager:
         """
         settings = Settings().get_settings()
         runs_64bit = System.runs_64bit
-        source_format = splitext(filepath)[1].lower().lstrip('.')
+        source_format = recognize_extension(filepath).lower().lstrip('.')
 
         if source_format not in cls.converters:
             # Can't convert from this source format

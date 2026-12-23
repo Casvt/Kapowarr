@@ -17,7 +17,7 @@ from backend.base.definitions import (SV_TO_SHORT_TERM,
                                       ExtendedIssueFileMetadata, IssueData,
                                       IssueFileMetadata, OSType, VolumeData,
                                       VolumeFileMetadata)
-from backend.base.files import copy, create_folder
+from backend.base.files import copy, create_folder, extensionless_filepath
 from backend.base.helpers import get_os_type, run_rar
 from backend.implementations.comicvine import clean_description
 from backend.implementations.file_processing import mass_process_files
@@ -144,7 +144,7 @@ def get_issue_metadata_contents(
         ]).stdout
 
     else:
-        sidecar_filepath = splitext(filepath)[0] + ".xml"
+        sidecar_filepath = extensionless_filepath(filepath) + ".xml"
         if not isfile(sidecar_filepath):
             return None
         with open(sidecar_filepath, "r") as f:
@@ -486,7 +486,7 @@ def export_issue_metadata(
         _export_to_rar(xml, filepath)
 
     else:
-        sidecar_filepath = splitext(filepath)[0] + ".xml"
+        sidecar_filepath = extensionless_filepath(filepath) + ".xml"
         with open(sidecar_filepath, "wt") as f:
             f.write(xml)
 

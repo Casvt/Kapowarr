@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from os.path import basename, exists, isfile, join, splitext
+from os.path import basename, exists, isfile, join
 from time import time
 from typing import TYPE_CHECKING, Dict
 
-from backend.base.definitions import (BlocklistReason,
-                                      DownloadState, FileConstants)
+from backend.base.definitions import BlocklistReason, DownloadState
 from backend.base.files import (copy, copy_directory, delete_file_folder,
-                                rename_file, set_detected_extension)
+                                recognize_extension, rename_file,
+                                set_detected_extension)
 from backend.base.logging import LOGGER
 from backend.implementations.blocklist import add_to_blocklist
 from backend.implementations.conversion import mass_convert
@@ -98,14 +98,12 @@ class PostProcessingContext:
 
     # region Ctx Moving
     def move_to_dest(self) -> None:
-        "Move file/fold from download folder to final destination"
+        "Move file/folder from download folder to final destination"
         if not exists(self.download.files[0]):
             return
 
         folder = Volume(self.download.volume_id).vd.folder
-        extension = splitext(self.download.files[0])[1].lower()
-        if extension not in FileConstants.SCANNABLE_EXTENSIONS:
-            extension = ''
+        extension = recognize_extension(self.download.files[0])
 
         file_dest = join(
             folder,

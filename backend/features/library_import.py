@@ -3,7 +3,7 @@
 from asyncio import run
 from glob import glob
 from itertools import chain
-from os.path import abspath, basename, dirname, isfile, join, splitext
+from os.path import abspath, basename, dirname, isfile, join
 from re import IGNORECASE, compile
 from typing import Dict, List, Union
 
@@ -18,8 +18,9 @@ from backend.base.definitions import (CVFileMapping, FileConstants,
 from backend.base.file_extraction import extract_filename_data
 from backend.base.files import (change_basefolder, common_folder,
                                 delete_empty_parent_folders,
-                                folder_is_inside_folder,
-                                list_files, rename_file)
+                                extensionless_filepath,
+                                folder_is_inside_folder, list_files,
+                                rename_file)
 from backend.base.helpers import force_suffix
 from backend.base.logging import LOGGER
 from backend.implementations.comicvine import ComicVine
@@ -359,7 +360,7 @@ def propose_library_import(
         {
             'filepath': file,
             'file_title': (
-                splitext(basename(file))[0]
+                extensionless_filepath(basename(file))
                 if isfile(file) else
                 basename(file)
             ),

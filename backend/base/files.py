@@ -83,10 +83,7 @@ def list_files(folder: str, ext: Iterable[str] = []) -> List[str]:
             elif (
                 f.is_file()
                 and not f.name.startswith('.')
-                and check_filter(
-                    splitext(f.name)[1].lower(),
-                    ext
-                )
+                and check_filter(recognize_extension(f.name).lower(), ext)
             ):
                 files.append(f.path)
 
@@ -221,7 +218,7 @@ def archive_contains_issues(archive_file: str) -> bool:
         return False
 
     return any(
-        splitext(f)[1].lower() in FileConstants.CONTAINER_EXTENSIONS
+        recognize_extension(f, FileConstants.CONTAINER_EXTENSIONS)
         for f in namelist
     )
 
@@ -271,8 +268,7 @@ def set_detected_extension(filepath: str) -> str:
         return filepath
 
     # Found archive type
-    file_parts = splitext(filepath)
-    current_extension = file_parts[1].lower().lstrip('.')
+    current_extension = recognize_extension(filepath).lower().lstrip('.')
     if current_extension == ext:
         # Already has the correct extension
         return filepath
@@ -288,7 +284,8 @@ def set_detected_extension(filepath: str) -> str:
             # Not an archive
             return filepath
 
-    return file_parts[0] + '.' + ext
+    filename_body = extensionless_filepath(filepath)
+    return filename_body + '.' + ext
 
 
 def change_basefolder(
@@ -332,6 +329,39 @@ def change_basefolder(
     }
 
     return file_changes
+
+
+def recognize_extension(
+    filepath: str,
+    extension_collection: Iterable[str] = FileConstants.SCANNABLE_EXTENSIONS
+) -> str:
+    for extension in extension_collection:
+        if filepath.endswith(extension):
+            return extension
+    return ''
+
+
+def extensionless_filepath(
+    filepath: str,
+    extension_collection: Iterable[str] = FileConstants.SCANNABLE_EXTENSIONS
+) -> str:
+    """Remove the extension from the filepath/filename if it is in the
+    collection of extensions.
+
+    Args:
+        filepath (str): The filepath.
+        extension_collection (Iterable[str], optional): The collection of
+            extensions that should be removed if present.
+            Defaults to FileConstants.SCANNABLE_EXTENSIONS.
+
+    Returns:
+        str: The filepath, possibly without extension.
+    """
+    ext = recognize_extension(filepath, extension_collection)
+    if ext:
+        return filepath[:-len(ext)]
+    else:
+        return filepath
 
 
 # region Processing

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from asyncio import run
-from os.path import basename, join, splitext
+from os.path import basename, join
 from threading import Event
 from typing import Any, Dict, Tuple, Union
 
@@ -12,6 +12,7 @@ from backend.base.definitions import (DownloadClientIdentifier,
                                       DownloadService, DownloadState,
                                       DownloadType, ExternalDownload,
                                       ExternalDownloadClient, FileConstants)
+from backend.base.files import extensionless_filepath
 from backend.base.helpers import (get_torrent_info,
                                   normalize_download_link_to_filename)
 from backend.base.logging import LOGGER
@@ -123,10 +124,7 @@ class TorrentDownload(ExternalDownload, BaseDirectDownload):
                     raise e
 
         if not self._filename_body:
-            if torrent_name.endswith(FileConstants.SCANNABLE_EXTENSIONS):
-                self._filename_body = splitext(torrent_name)[0]
-            else:
-                self._filename_body = torrent_name
+            self._filename_body = extensionless_filepath(torrent_name)
 
         self._title = basename(self._filename_body)
         self._files = [join(self._download_folder, torrent_name)]

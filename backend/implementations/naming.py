@@ -21,8 +21,8 @@ from backend.base.file_extraction import (cover_regex, extract_filename_data,
                                           extract_issue_number, page_regex,
                                           page_regex_2)
 from backend.base.files import (delete_empty_child_folders,
-                                delete_empty_parent_folders,
-                                list_files, rename_file)
+                                delete_empty_parent_folders, list_files,
+                                recognize_extension, rename_file)
 from backend.base.helpers import (DateFormatter, extract_year_from_date,
                                   filtered_iter, force_range,
                                   sanitize_filename, sanitize_filepath)
@@ -644,9 +644,14 @@ def same_name_indexing(
     for before, after in planned_renames.items():
         new_after = after
         index = 1
+        ext = recognize_extension(after)
+        if ext:
+            filename_body = after[:-len(ext)]
+        else:
+            filename_body = after
+
         while before != new_after and new_after in final_names:
-            st = splitext(after)
-            new_after = st[0] + f' ({index})' + st[1]
+            new_after = filename_body + f' ({index})' + ext
             index += 1
 
         final_names.add(new_after)
@@ -742,7 +747,7 @@ def preview_mass_rename(
 
         suggested_name = join(
             volume_folder,
-            gen_filename_body + splitext(file)[1].lower()
+            gen_filename_body + recognize_extension(file).lower()
         )
 
         renames[file] = suggested_name

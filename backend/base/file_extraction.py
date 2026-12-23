@@ -5,12 +5,13 @@ Extracting comic data (like series name, issue number, etc.) from a string and
 generalising it. The string can be a filepath, filename, search result title, etc.
 """
 
-from os.path import basename, dirname, splitext
+from os.path import basename, dirname
 from re import IGNORECASE, Pattern, compile
 from typing import Collection, Dict, Tuple, TypeVar, Union
 
 from backend.base.definitions import (CharConstants, FileConstants,
                                       FilenameData, SpecialVersion, VolumeData)
+from backend.base.files import extensionless_filepath
 from backend.base.helpers import (check_overlapping_pos,
                                   fix_year as fix_broken_year,
                                   normalize_number, normalize_string)
@@ -251,23 +252,6 @@ def _translate_filepath(filepath: str) -> str:
     return filepath
 
 
-def _extensionless_filename(filepath: str) -> str:
-    """Convert a filepath into a filename where recognised file extensions are
-    removed, where the recognised extensions are in
-    `backend.base.definitions.FileConstants.SCANNABLE_EXTENSIONS`.
-
-    Args:
-        filepath (str): The original filepath or filename.
-
-    Returns:
-        str: The filename without extension.
-    """
-    filename = basename(filepath)
-    if splitext(filename)[1].lower() in FileConstants.SCANNABLE_EXTENSIONS:
-        filename = splitext(filename)[0]
-    return filename
-
-
 def _find_issue_numbers(
     pos_options: Collection[Tuple[str, Dict[str, int], Tuple[Pattern, ...]]],
     is_annual: bool
@@ -407,7 +391,7 @@ def extract_filename_data(
     is_image_file = filepath.endswith(FileConstants.IMAGE_EXTENSIONS)
     foldername = basename(dirname(filepath))
     upper_foldername = basename(dirname(dirname(filepath)))
-    filename = _extensionless_filename(filepath)
+    filename = extensionless_filepath(basename(filepath))
     # Stripped version of filename without (...), {...}, [...] and extension
     clean_filename = strip_filename_regex.sub(
         lambda m: " " * len(m.group()), filename
