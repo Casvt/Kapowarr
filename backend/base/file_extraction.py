@@ -13,7 +13,7 @@ from backend.base.definitions import (CharConstants, FileConstants,
                                       FilenameData, SpecialVersion, VolumeData)
 from backend.base.helpers import (check_overlapping_pos,
                                   fix_year as fix_broken_year,
-                                  normalise_number, normalise_string)
+                                  normalize_number, normalize_string)
 from backend.base.logging import LOGGER
 
 # autopep8: off
@@ -88,7 +88,7 @@ def _get_calculated_issue_number(issue_number: str) -> Union[float, None]:
         # so use code below to convert
         pass
 
-    issue_number = normalise_number(issue_number)
+    issue_number = normalize_number(issue_number)
 
     # Handle negative numbers
     if issue_number.startswith('-'):
@@ -395,7 +395,7 @@ def extract_filename_data(
         special_version = SpecialVersion.METADATA.value
 
     # Generalise filename
-    filepath = _translate_filepath(normalise_string(filepath))
+    filepath = _translate_filepath(normalize_string(filepath))
 
     # Determine whether it's an annual
     annual_result = annual_regex.search(basename(filepath))

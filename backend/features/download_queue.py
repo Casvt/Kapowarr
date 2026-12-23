@@ -11,6 +11,7 @@ from typing_extensions import assert_never
 
 from backend.base.custom_exceptions import (ClientNotWorking,
                                             DownloadLinkBroken,
+                                            DownloadLinkRejected,
                                             DownloadQueueEntryNotFound,
                                             DownloadQueueEntryUnmovable,
                                             DownloadServiceRateLimitReached,
@@ -341,7 +342,8 @@ class DownloadHandler(metaclass=Singleton):
                 continue
 
             except (
-                DownloadServiceRateLimitReached, IssueNotFound, ClientNotWorking
+                DownloadServiceRateLimitReached, IssueNotFound,
+                ClientNotWorking, DownloadLinkRejected
             ):
                 cursor.execute(
                     "DELETE FROM download_queue WHERE id = ?;",

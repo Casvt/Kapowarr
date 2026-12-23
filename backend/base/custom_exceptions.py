@@ -8,6 +8,7 @@ from typing import Any, Union
 
 from backend.base.definitions import (ApiResponse, BrokenClientReason,
                                       BrokenMetadataSourceReason,
+                                      DownloadLinkRejectedReason,
                                       DownloadService, DownloadType,
                                       EnqueuingDownloadFailureReason,
                                       InvalidDatabaseReason, KapowarrException)
@@ -488,6 +489,28 @@ class DownloadLinkBroken(KapowarrException):
             "error": self.__class__.__name__,
             "result": {
                 "link": self.link
+            }
+        }
+
+
+class DownloadLinkRejected(KapowarrException):
+    "The download link was rejected"
+
+    def __init__(self, reason: DownloadLinkRejectedReason) -> None:
+        self.reason = reason
+        LOGGER.warning(
+            "Download link was rejected: %s",
+            self.reason.value
+        )
+        return
+
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            "code": 400,
+            "error": self.__class__.__name__,
+            "result": {
+                "reason": self.reason.value
             }
         }
 

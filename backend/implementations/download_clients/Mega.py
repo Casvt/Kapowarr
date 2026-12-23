@@ -28,7 +28,7 @@ from backend.base.definitions import (BaseEnum, BrokenClientReason, Constants,
                                       DownloadClientIdentifier,
                                       DownloadService, DownloadState,
                                       StatusType)
-from backend.base.helpers import Session
+from backend.base.helpers import Session, normalize_download_link_to_filename
 from backend.base.logging import LOGGER
 from backend.implementations.credentials import Credentials
 from backend.implementations.download_client_manager import DownloadClients
@@ -1231,7 +1231,10 @@ class MegaDownload(BaseDirectDownload):
         self,
         response: Union[Response, None]
     ) -> str:
-        return splitext(self._mega.mega_filename)[0]
+        return normalize_download_link_to_filename(
+            splitext(self._mega.mega_filename)[0],
+            Settings().sv.replace_illegal_characters
+        )
 
     def _extract_extension(self, response: Union[Response, None]) -> str:
         return splitext(self._mega.mega_filename)[1]

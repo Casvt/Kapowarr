@@ -4,7 +4,7 @@
 A download of an NZB by an external usenet client (e.g. SABnzbd).
 """
 
-from os.path import basename, dirname, isfile, join
+from os.path import basename, dirname, join
 from threading import Event
 from typing import Any, Dict, Tuple, Union
 

@@ -21,7 +21,7 @@ from threading import current_thread
 from typing import (TYPE_CHECKING, Any, Callable, Collection, Dict, Iterable,
                     Iterator, List, Mapping, Sequence, Tuple, Union)
 from unicodedata import normalize
-from urllib.parse import quote_plus, unquote, urlencode
+from urllib.parse import quote_plus, unquote, unquote_plus, urlencode, urlsplit
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from bencoding import bdecode
@@ -502,11 +502,34 @@ def force_suffix(source: str, suffix: str = sep) -> str:
         return source + suffix
 
 
-def normalise_string(s: str) -> str:
-    """Fix some common stuff in strings coming from online sources. Parses
-    html escapes (`%20` -> ` `), fixing encoding errors (`_28` -> `(`),
-    removing surrounding whitespace and replaces unicode chars by standard
-    chars (`’` -> `'`).
+def extract_year_from_date(
+    date: Union[str, None],
+    default: T = None
+) -> Union[int, T]:
+    """Get the year from a date in the format `YYYY-MM-DD`.
+
+    Args:
+        date (Union[str, None]): The date.
+        default (T, optional): Value if year can't be extracted.
+            Defaults to None.
+
+    Returns:
+        Union[int, T]: The year or the default value.
+    """
+    if date:
+        try:
+            return int(date.split('-')[0])
+        except ValueError:
+            return default
+    else:
+        return default
+
+
+# region Sanitation
+def normalize_string(s: str) -> str:
+    """Decode percentage-encoded strings, replace encoding errors (`_28` -> `(`),
+    replace common unicode with ascii equivalents (`’` -> `'`), strip leading
+    and trainling whitespace, and remove double spaces.
 
     Args:
         s (str): Input string.
@@ -514,7 +537,7 @@ def normalise_string(s: str) -> str:
     Returns:
         str: Normalised string.
     """
-    return (unquote(s)
+    s = (unquote(s)
         .replace('_28', '(')
         .replace('_29', ')')
         .replace('–', '-')
@@ -524,17 +547,31 @@ def normalise_string(s: str) -> str:
         .replace('`', '\'')
         .replace('“', '"')
         .replace('”', '"')
-        .strip()
     )
+    s = " ".join(s.strip().split())
+    return s
 
 
 combining_marks_regex = compile(r'[\u0300-\u036f]')
+remove_illegal_chars = compile(
+    r'(<|>|(?<!^\w):|\"|\||\?|\*|\x00|(?:\s|\.)+(?=$|\\|/))'
+)
+compact_illegal_chars = compile(
+    r'(\b[<>:]\b)'
+)
+spaced_illegal_chars = compile(
+    r'(\b\s[<>]\s\b|\b:\s\b)'
+)
+compact_illegal_sep = compile(
+    r'((?:\b|^)/(?:\b|$))'
+)
 
 
-def fully_normalise_string(s: str) -> str:
-    """On top of the standard normalisation of `normalise_string()`, also
-    replace special characters with their ASCII version and remove accents.
-    E.g. 'æ' to 'ae', 'ō' to 'o' and 'é' to 'e'.
+def strongly_normalize_string(s: str) -> str:
+    """On top of the standard normalisation of `normalize_string()`, also
+    replace special characters with their ascii version (`æ` to `ae`), NFKD
+    normalise unicode (`ō` to `o`), remove accents (`é` to `e`) and remove
+    non-ascii characters.
 
     Args:
         s (str): Input string.
@@ -542,21 +579,78 @@ def fully_normalise_string(s: str) -> str:
     Returns:
         str: Normalised string.
     """
-    s = (normalise_string(s)
+    s = (normalize_string(s)
         .replace('æ', 'ae')
-        .replace('Æ', 'ae')
+        .replace('Æ', 'AE')
         .replace('œ', 'oe')
-        .replace('Œ', 'oe')
+        .replace('Œ', 'OE')
         .replace('ß', 'ss')
         .replace('ø', 'o')
-        .replace('Ø', 'o')
+        .replace('Ø', 'O')
     )
     s = normalize('NFKD', s)
     s = combining_marks_regex.sub('', s)
+    s = s.encode("ascii", "ignore").decode("ascii")
+    s = " ".join(s.strip().split())
     return s
 
 
-def normalise_number(s: str) -> str:
+def sanitize_filename(filename: str, replace_illegal: bool) -> str:
+    """Clean a filename by normalizing it, and removing illegal characters or
+    replacing them smartly.
+
+    ```
+    >>> sanitize_filename("Batman/Bruce: Joker>Riddler... ", False)
+    'BatmanBruce JokerRiddler'
+    >>> sanitize_filename("Batman/Bruce: Joker>Riddler... ", True)
+    'Batman-Bruce - Joker-Riddler'
+    ```
+
+    Args:
+        filename (str): The string to clean.
+        replace_illegal (bool): Instead of simply removing all illegal
+            characters, potentially replace them with a dash.
+
+    Returns:
+        str: The cleaned string.
+    """
+    normalized = normalize_string(filename)
+
+    if replace_illegal:
+        no_compact_sep = compact_illegal_sep.sub('-', normalized)
+        no_spaced_sep = no_compact_sep.replace(' / ', ' - ')
+        no_compact_illegal = compact_illegal_chars.sub('-', no_spaced_sep)
+        illegal_replaced = spaced_illegal_chars.sub(' - ', no_compact_illegal)
+    else:
+        illegal_replaced = normalized.replace('/', '').replace('\\', '')
+
+    no_illegal_chars = remove_illegal_chars.sub('', illegal_replaced)
+    no_double_spaces = " ".join(no_illegal_chars.strip().split())
+    return no_double_spaces
+
+
+def sanitize_filepath(filepath: str, replace_illegal: bool) -> str:
+    """Clean every part of a filepath using `sanitize_filename()`.
+
+    Args:
+        filepath (str): The filepath to clean.
+        replace_illegal (bool): Instead of simply removing all illegal
+            characters, potentially replace them with a dash.
+
+    Returns:
+        str: The cleaned filepath.
+    """
+    normalized = normalize_string(filepath)
+    parts = normalized.split(sep)
+    sanitized_parts = [
+        sanitize_filename(part, replace_illegal)
+        for part in parts
+    ]
+    joined_filepath = sep.join(sanitized_parts)
+    return joined_filepath
+
+
+def normalize_number(s: str) -> str:
     """Turn user-entered numbers (in string form) into more handable versions.
     Handles locale, unknown numbers, trailing chars, surrounding whitespace,
     etc.
@@ -576,7 +670,7 @@ def normalise_number(s: str) -> str:
     )
 
 
-def normalise_year(s: str) -> Union[int, None]:
+def normalize_year(s: str) -> Union[int, None]:
     """Turn user-entered years (in string form) into an int if possible.
     Handles unknown numbers, trailing chars, surrounding whitespace,
     etc.
@@ -625,7 +719,7 @@ SCALE_SIZES = {
 }
 
 
-def normalise_size(s: str) -> int:
+def normalize_size(s: str) -> int:
     """Turn a user-entered file size string into an integer for byte size.
 
     Args:
@@ -650,9 +744,10 @@ def normalise_size(s: str) -> int:
     return 0
 
 
-def normalise_base_url(base_url: str) -> str:
+def normalize_base_url(base_url: str) -> str:
     """Turn a user-entered base URL into a standard format. No trailing slash,
-    and `http://` prefix applied if no protocol is found.
+    URL parameters or fragments, and `http://` prefix applied if no protocol is
+    found.
 
     Args:
         base_url (str): Input base URL.
@@ -660,33 +755,32 @@ def normalise_base_url(base_url: str) -> str:
     Returns:
         str: Normalised base URL.
     """
-    result = base_url.rstrip('/').split("#")[0].split("?")[0]
+    result = base_url.split("#")[0].split("?")[0].rstrip('/')
     if not result.startswith(("http://", "https://")):
         result = f"http://{result}"
     return result
 
 
-def extract_year_from_date(
-    date: Union[str, None],
-    default: T = None
-) -> Union[int, T]:
-    """Get the year from a date in the format `YYYY-MM-DD`.
+def normalize_download_link_to_filename(
+    link: str,
+    replace_illegal: bool
+) -> str:
+    """Extract a sanitised filename from a URL or a response header value.
 
     Args:
-        date (Union[str, None]): The date.
-        default (T, optional): Value if year can't be extracted.
-            Defaults to None.
+        link (str): The link or header value.
+            E.g. `https://example.com/dl/file.ext` or the filename extracted
+            from the Content-Disposition header value.
+        replace_illegal (bool): Instead of simply removing all illegal
+            characters, potentially replace them with a dash.
 
     Returns:
-        Union[int, T]: The year or the default value.
+        str: The filename.
     """
-    if date:
-        try:
-            return int(date.split('-')[0])
-        except ValueError:
-            return default
-    else:
-        return default
+    link = unquote_plus(link)
+    path = urlsplit(link).path
+    filename = path.split("/")[-1].split("\\")[-1]
+    return sanitize_filename(filename, replace_illegal)
 
 
 # region Numbers

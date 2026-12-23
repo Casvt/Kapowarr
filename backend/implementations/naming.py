@@ -20,14 +20,12 @@ from backend.base.definitions import (SV_TO_FULL_TERM, SV_TO_SHORT_TERM,
 from backend.base.file_extraction import (cover_regex, extract_filename_data,
                                           extract_issue_number, page_regex,
                                           page_regex_2)
-from backend.base.files import (clean_filepath_simple, clean_filepath_smartly,
-                                clean_filestring_simple,
-                                clean_filestring_smartly,
-                                delete_empty_child_folders,
-                                delete_empty_parent_folders, list_files,
-                                rename_file)
+from backend.base.files import (delete_empty_child_folders,
+                                delete_empty_parent_folders,
+                                list_files, rename_file)
 from backend.base.helpers import (DateFormatter, extract_year_from_date,
-                                  filtered_iter, force_range)
+                                  filtered_iter, force_range,
+                                  sanitize_filename, sanitize_filepath)
 from backend.base.logging import LOGGER
 from backend.implementations.file_processing import mass_process_files
 from backend.implementations.matching import file_importing_filter, match_title
@@ -38,44 +36,6 @@ from backend.internals.server import TaskStatusEvent, WebSocket
 from backend.internals.settings import Settings, System
 
 remove_year_in_image_regex = compile(r'(?:19|20)\d{2}')
-extra_spaces_regex = compile(r'(?<=\s)(\s+)')
-
-
-# region Cleaning names
-def clean_filestring(filestring: str) -> str:
-    """Clean a part of a filename (so no path separators) by removing illegal
-    characters or replacing them smartly (depending on the settings).
-
-    Args:
-        filestring (str): The string to clean.
-
-    Returns:
-        str: The cleaned string.
-    """
-    if Settings().sv.replace_illegal_characters:
-        result = clean_filestring_smartly(filestring)
-    else:
-        result = clean_filestring_simple(filestring)
-
-    return extra_spaces_regex.sub('', result).strip()
-
-
-def clean_filepath(filepath: str) -> str:
-    """Clean a filepath by removing illegal characters or replacing them smartly
-    (depending on the settings).
-
-    Args:
-        filepath (str): The filepath to clean.
-
-    Returns:
-        str: The cleaned filepath.
-    """
-    if Settings().sv.replace_illegal_characters:
-        result = clean_filepath_smartly(filepath)
-    else:
-        result = clean_filepath_simple(filepath)
-
-    return extra_spaces_regex.sub('', result).strip()
 
 
 # region Name generation
@@ -105,7 +65,10 @@ def _fill_format(
         k: v if v is not None else KEY_TO_UNKNOWN.get(k, "Unknown")
         for k, v in formatting_data.todict().items()
     })
-    save_filled_format = clean_filepath(filled_format)
+    save_filled_format = sanitize_filepath(
+        filled_format,
+        Settings().sv.replace_illegal_characters
+    )
     return save_filled_format
 
 
@@ -121,7 +84,10 @@ def _get_base_naming_keys(volume_data: VolumeData) -> BaseNamingKeys:
     settings = Settings().get_settings()
     volume_padding = settings.volume_padding
 
-    series_name = clean_filestring(volume_data.title)
+    series_name = sanitize_filename(
+        volume_data.title,
+        settings.replace_illegal_characters
+    )
 
     for prefix in ('The ', 'A '):
         if series_name.startswith(prefix):
@@ -136,7 +102,10 @@ def _get_base_naming_keys(volume_data: VolumeData) -> BaseNamingKeys:
         volume_number=str(volume_data.volume_number).zfill(volume_padding),
         comicvine_id=volume_data.comicvine_id,
         year=volume_data.year,
-        publisher=clean_filestring(volume_data.publisher or '') or None
+        publisher=sanitize_filename(
+            volume_data.publisher or '',
+            settings.replace_illegal_characters
+        ) or None
     )
 
 
@@ -196,7 +165,7 @@ def get_issue_naming_keys(
     Returns:
         IssueNamingKeys: The values of the naming keys for an issue.
     """
-    issue_padding = Settings().sv.issue_padding
+    settings = Settings().get_settings()
 
     if issue_data.date is not None:
         issue_release_date = DateFormatter(issue_data.date)
@@ -207,10 +176,13 @@ def get_issue_naming_keys(
         **_get_base_naming_keys(volume_data).todict(),
 
         issue_comicvine_id=issue_data.comicvine_id,
-        issue_number=str(issue_data.issue_number).zfill(issue_padding),
+        issue_number=str(issue_data.issue_number).zfill(settings.issue_padding),
         issue_release_date=issue_release_date,
         issue_release_year=extract_year_from_date(issue_data.date),
-        issue_title=clean_filestring(issue_data.title or '') or None
+        issue_title=sanitize_filename(
+            issue_data.title or '',
+            settings.replace_illegal_characters
+        ) or None
     )
 
 
@@ -252,7 +224,10 @@ def generate_volume_folder_path(
     else:
         vf = generate_volume_folder_name(volume_data)
 
-    return clean_filepath(abspath(join(root_folder, vf)))
+    return sanitize_filepath(
+        abspath(join(root_folder, vf)),
+        Settings().sv.replace_illegal_characters
+    )
 
 
 def _determine_format(

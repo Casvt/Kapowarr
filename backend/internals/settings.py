@@ -30,7 +30,7 @@ from backend.base.helpers import (CommaList, Singleton, build_proxy_url,
                                   can_run_64bit_executable, force_suffix,
                                   get_os_type, get_python_version,
                                   get_version_from_pyproject, hash_credential,
-                                  normalise_base_url, test_proxy_url)
+                                  normalize_base_url, test_proxy_url)
 from backend.base.logging import LOGGER, set_log_level
 from backend.internals.db import DBConnection, commit, get_db
 from backend.internals.db_migration import DatabaseMigrationHandler
@@ -564,7 +564,7 @@ class Settings(metaclass=Singleton):
 
             converted_value = value
             if converted_value:
-                converted_value = normalise_base_url(converted_value)
+                converted_value = normalize_base_url(converted_value)
 
             if (
                 converted_value

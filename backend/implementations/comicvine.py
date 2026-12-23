@@ -24,7 +24,7 @@ from backend.base.file_extraction import (extract_issue_number,
                                           extract_volume_number, volume_regex)
 from backend.base.helpers import (AsyncSession, Session, batched,
                                   first_of_range, force_range, force_suffix,
-                                  normalise_string, normalise_year,
+                                  normalize_string, normalize_year,
                                   to_full_string_cv_id, to_string_cv_id)
 from backend.base.logging import LOGGER
 from backend.implementations.matching import select_best_volume_result_for_file
@@ -288,7 +288,7 @@ class ComicVine:
         return result
 
     def __determine_volume_number(self, volume_data: Dict[str, Any]) -> int:
-        title = normalise_string(volume_data['name'] or '')
+        title = normalize_string(volume_data['name'] or '')
 
         volume_number = None
         volume_result = volume_regex.search(volume_data['deck'] or '')
@@ -303,7 +303,7 @@ class ComicVine:
             )
             if prec_volume_result and (
                 not prec_volume_result.group(1)
-                or normalise_string(prec_volume_result.group(1)) == title
+                or normalize_string(prec_volume_result.group(1)) == title
             ):
                 volume_number = force_range(extract_volume_number(
                     prec_volume_result.group(2)
@@ -317,7 +317,7 @@ class ComicVine:
             )
             if continuing_volume_result and (
                 not continuing_volume_result.group(1)
-                or normalise_string(continuing_volume_result.group(1)) == title
+                or normalize_string(continuing_volume_result.group(1)) == title
             ):
                 volume_number = force_range(extract_volume_number(
                     continuing_volume_result.group(2)
@@ -353,8 +353,8 @@ class ComicVine:
 
         result: VolumeMetadata = {
             'comicvine_id': int(volume_data['id']),
-            'title': normalise_string(volume_data['name'] or ''),
-            'year': normalise_year(volume_data.get('start_year', '')),
+            'title': normalize_string(volume_data['name'] or ''),
+            'year': normalize_year(volume_data.get('start_year', '')),
             'volume_number': volume_number,
             'cover_link': volume_data['image']['small_url'],
             'cover': None,
@@ -403,7 +403,7 @@ class ComicVine:
             'volume_id': int(issue_data['volume']['id']),
             'issue_number': issue_data['issue_number'].replace('/', '-').strip(),
             'calculated_issue_number': calculated_issue_number,
-            'title': normalise_string(issue_data['name'] or '') or None,
+            'title': normalize_string(issue_data['name'] or '') or None,
             'date': issue_data[self.date_type] or None,
             'description': clean_description(
                 issue_data['description'],

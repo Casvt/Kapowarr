@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup, Tag
 from requests import RequestException
 
 from backend.base.custom_exceptions import (DownloadLinkBroken,
+                                            DownloadLinkRejected,
                                             DownloadServiceRateLimitReached,
                                             EnqueuingDownloadFailure,
                                             IssueNotFound)
@@ -27,7 +28,7 @@ from backend.base.file_extraction import (extract_filename_data,
 from backend.base.helpers import (AsyncSession, Session, build_magnet_link,
                                   check_overlapping_issues, first_of_range,
                                   fix_year, force_range, get_torrent_info,
-                                  normalise_size, normalise_year)
+                                  normalize_size, normalize_year)
 from backend.base.logging import LOGGER
 from backend.implementations.blocklist import (add_to_blocklist,
                                                blocklist_contains)
@@ -155,7 +156,7 @@ def _extract_button_links(
             processed_title["year"] is None
             and "Year :\x00\xa0" in extracted_title
         ):
-            year = normalise_year(
+            year = normalize_year(
                 extracted_title
                 .split("Year :\x00\xa0")[1]
                 .split(" |")[0]
@@ -166,7 +167,7 @@ def _extract_button_links(
 
         size = 0
         if "Size :\x00" in extracted_title:
-            size = normalise_size(
+            size = normalize_size(
                 extracted_title
                 .split("Size :\x00")[1]
                 .strip()
@@ -252,7 +253,7 @@ def _extract_list_links(
         size = 0
         size_result = size_regex.search(title)
         if size_result:
-            size = normalise_size(size_result.group(0))
+            size = normalize_size(size_result.group(0))
 
         result: DownloadGroup = {
             "web_sub_title": title,
@@ -692,6 +693,9 @@ class GetComicsPrepper(DownloadPrepper):
                 web_sub_title=group['web_sub_title'],
                 forced_match=self.force_match
             )
+
+        except DownloadLinkRejected:
+            return None, True, False
 
         except DownloadLinkBroken:
             # Link broken

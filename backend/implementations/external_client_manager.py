@@ -21,7 +21,7 @@ from backend.base.definitions import (ClientTestResult, DownloadType,
                                       ExternalDownloadClient,
                                       ExternalDownloadClientData)
 from backend.base.files import list_files
-from backend.base.helpers import normalise_base_url
+from backend.base.helpers import normalize_base_url
 from backend.base.logging import LOGGER
 from backend.internals.db import get_db
 
@@ -124,7 +124,7 @@ class BaseExternalClient(ExternalDownloadClient):
             if key == ECF.BASE_URL:
                 if not isinstance(data[key.value], str):
                     raise InvalidKeyValue(key.value, data[key.value])
-                filtered_data[key.value] = normalise_base_url(data[key.value])
+                filtered_data[key.value] = normalize_base_url(data[key.value])
 
             elif key == ECF.ENABLED:
                 if not isinstance(data[key.value], bool):
@@ -335,7 +335,7 @@ class ExternalClients:
 
         try:
             type_clients[client_type].test(
-                normalise_base_url(base_url),
+                normalize_base_url(base_url),
                 username,
                 password,
                 api_token
@@ -435,7 +435,7 @@ class ExternalClients:
             raise InvalidKeyValue('client_type', client_type)
 
         ClientClass.test(
-            normalise_base_url(base_url),
+            normalize_base_url(base_url),
             username,
             password,
             api_token
@@ -448,7 +448,7 @@ class ExternalClients:
         data = {
             'enabled': enabled,
             'title': title,
-            'base_url': normalise_base_url(base_url),
+            'base_url': normalize_base_url(base_url),
             'username': username,
             'password': password,
             'api_token': api_token,

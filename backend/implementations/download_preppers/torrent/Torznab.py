@@ -2,7 +2,8 @@
 
 from typing import List, Union
 
-from backend.base.custom_exceptions import (EnqueuingDownloadFailure,
+from backend.base.custom_exceptions import (DownloadLinkBroken,
+                                            EnqueuingDownloadFailure,
                                             ExternalClientNotFound,
                                             IssueNotFound)
 from backend.base.definitions import (Download, DownloadClientIdentifier,
@@ -80,6 +81,11 @@ class TorznabPrepper(DownloadPrepper):
         except IssueNotFound:
             raise EnqueuingDownloadFailure(
                 EnqueuingDownloadFailureReason.NO_MATCHES
+            )
+
+        except DownloadLinkBroken:
+            raise EnqueuingDownloadFailure(
+                EnqueuingDownloadFailureReason.LINK_BROKEN
             )
 
         except ExternalClientNotFound:

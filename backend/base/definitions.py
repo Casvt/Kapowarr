@@ -508,6 +508,13 @@ class EnqueuingDownloadFailureReason(BaseEnum):
     NO_DOWNLOAD_CLIENT_AVAILABLE = "no_download_client_available"
 
 
+class DownloadLinkRejectedReason(BaseEnum):
+    "The reason a download link was rejected"
+
+    INVALID_EXTENSION = "invalid_extension"
+    EXTENSION_NOT_FOUND = "extension_not_found"
+
+
 class DownloadType(BaseEnum):
     "The download protocol (download type)"
 
@@ -1896,6 +1903,8 @@ class Download(ABC):
             ClientNotWorking: Some problem occured in the client.
 
             DownloadLinkBroken: The link doesn't work.
+
+            DownloadLinkRejected: The link could not be processed or is invalid.
 
             DownloadServiceRateLimitReached: Can't download because the limit of the service
                 is reached.

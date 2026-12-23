@@ -19,7 +19,7 @@ from backend.base.definitions import (ClientTestResult, DownloadType,
                                       GCDownloadService, IndexerClient,
                                       IndexerClientData, IndexerClientField)
 from backend.base.files import list_files
-from backend.base.helpers import CommaList, force_prefix, normalise_base_url
+from backend.base.helpers import CommaList, force_prefix, normalize_base_url
 from backend.base.logging import LOGGER
 from backend.internals.db import get_db
 
@@ -53,7 +53,7 @@ def _validate_indexer_data(
         elif key == ICF.URL:
             if not isinstance(value, str) and value:
                 raise InvalidKeyValue(key.value, value)
-            filtered_data[key.value] = normalise_base_url(value)
+            filtered_data[key.value] = normalize_base_url(value)
 
         elif key == ICF.ENABLED:
             if not isinstance(value, bool):

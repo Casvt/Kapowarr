@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Dict, List, Mapping, Tuple, Union
 
 from backend.base.definitions import IssueData, SpecialVersion, VolumeMetadata
 from backend.base.file_extraction import special_version_regex
-from backend.base.helpers import force_range, fully_normalise_string
+from backend.base.helpers import force_range, strongly_normalize_string
 from backend.implementations.blocklist import blocklist_contains
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
                                           SearchResultMatchData, VolumeData)
 
 clean_title_regex = compile(
-    r'((?<=annual)s|/|\-|–|\+|,|\.|\!|:|=|\bthe\s|\band\b|&|’|\'|\"|\bone[\-\s]?shot\b|\bhard[\-\s]?cover\b|\bomnibus\b|\btpb\b)'
+    r'((?<=annual)s|/|\-|\+|,|\.|\!|:|=|\bthe\s|\band\b|&|\'|\"|\bone[\-\s]?shot\b|\bhard[\-\s]?cover\b|\bomnibus\b|\btpb\b)'
 )
 
 
@@ -45,12 +45,12 @@ def match_title(
     """
     clean_reference_title = clean_title_regex.sub(
         '',
-        fully_normalise_string(title1).lower()
+        strongly_normalize_string(title1).lower()
     ).replace(' ', '')
 
     clean_title = clean_title_regex.sub(
         '',
-        fully_normalise_string(title2).lower()
+        strongly_normalize_string(title2).lower()
     ).replace(' ', '')
 
     if allow_contains:

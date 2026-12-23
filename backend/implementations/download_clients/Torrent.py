@@ -12,7 +12,8 @@ from backend.base.definitions import (DownloadClientIdentifier,
                                       DownloadService, DownloadState,
                                       DownloadType, ExternalDownload,
                                       ExternalDownloadClient, FileConstants)
-from backend.base.helpers import get_torrent_info
+from backend.base.helpers import (get_torrent_info,
+                                  normalize_download_link_to_filename)
 from backend.base.logging import LOGGER
 from backend.implementations.download_client_manager import DownloadClients
 from backend.implementations.download_clients.base import BaseDirectDownload
@@ -144,7 +145,10 @@ class TorrentDownload(ExternalDownload, BaseDirectDownload):
         except FailedToFetchException:
             return None
 
-        return get_torrent_info(raw_data)[b"name"].decode()
+        return normalize_download_link_to_filename(
+            get_torrent_info(raw_data)[b"name"].decode(),
+            Settings().sv.replace_illegal_characters
+        )
 
     def run(self) -> None:
         self._external_id = self.external_client.add_download(

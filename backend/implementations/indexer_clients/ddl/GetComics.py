@@ -11,7 +11,7 @@ from backend.base.definitions import (BrokenClientReason, DownloadType,
                                       SearchQuery, SearchResultData)
 from backend.base.file_extraction import extract_filename_data
 from backend.base.helpers import (AsyncSession, Session,
-                                  first_of_range, normalise_size)
+                                  first_of_range, normalize_size)
 from backend.implementations.indexer_client_manager import (BaseIndexerClient,
                                                             IndexerClients)
 
@@ -93,7 +93,7 @@ class GetComicsIndexer(BaseIndexerClient):
                     if len(split_size) != 2:
                         size = -1
                     else:
-                        size = normalise_size(split_size[1])
+                        size = normalize_size(split_size[1])
 
             result.append((link, title, size))
 
