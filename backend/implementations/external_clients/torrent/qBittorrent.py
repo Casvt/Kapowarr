@@ -52,17 +52,13 @@ class qBittorrent(BaseExternalClient):
     def __init__(self, client_id: int) -> None:
         super().__init__(client_id)
 
-        self.ssn = self._login(
-            self.base_url, self.username, self.password
-        )
-        self.login_timeout: int = self.ssn.get(
-            f'{self.base_url}/api/v2/app/preferences'
-        ).json()["web_ui_session_timeout"]
-        self.last_api_call = round(time())
+        self._ssn: Union[Session, None] = None
+        self._login_timeout: Union[int, None] = None
+        self.last_api_call: float = 0.0
         self.last_update: float = 0.0
 
         self.statuses: Dict[str, Union[Dict[str, Any], None]] = {}
-        self.fail_timestamps: Dict[str, Union[int, None]] = {}
+        self.fail_timestamps: Dict[str, Union[float, None]] = {}
         self.settings = Settings()
         return
 
@@ -154,26 +150,40 @@ class qBittorrent(BaseExternalClient):
 
         return ssn
 
-    def _ensure_login(self) -> None:
-        if self.last_api_call + self.login_timeout < time():
-            self.ssn = self._login(
+    def _get_session(self) -> Session:
+        if self._ssn is None or self._login_timeout is None:
+            self._ssn = self._login(
                 self._base_url, self._username, self._password
             )
-            self.last_api_call = round(time())
-        return
+            self._login_timeout = self._ssn.get(
+                f'{self.base_url}/api/v2/app/preferences'
+            ).json()["web_ui_session_timeout"]
+            self.last_api_call = time()
+
+        elif self.last_api_call + self._login_timeout < time():
+            self._ssn = self._login(
+                self._base_url, self._username, self._password
+            )
+            self.last_api_call = time()
+
+        return self._ssn
 
     def _update_statuses(self) -> None:
-        self._ensure_login()
+        if not self.statuses:
+            self.last_update = time()
+            return
+
+        ssn = self._get_session()
 
         try:
             torrents: Dict[str, Dict[str, Any]] = {
                 torrent["hash"]: torrent
-                for torrent in self.ssn.get(
+                for torrent in ssn.get(
                     f'{self.base_url}/api/v2/torrents/info',
                     params={'hashes': '|'.join(self.statuses)}
                 ).json()
             }
-            self.last_api_call = round(time())
+            self.last_api_call = time()
 
         except RequestException:
             LOGGER.exception("Can't connect to qBittorrent instance: ")
@@ -195,7 +205,7 @@ class qBittorrent(BaseExternalClient):
             ):
                 # Torrent is failing
                 if self.fail_timestamps[t_hash] is None:
-                    self.fail_timestamps[t_hash] = round(time())
+                    self.fail_timestamps[t_hash] = time()
                     state = DownloadState.DOWNLOADING_STATE
 
                 else:
@@ -224,7 +234,7 @@ class qBittorrent(BaseExternalClient):
         target_folder: str,
         download_name: Union[str, None]
     ) -> str:
-        self._ensure_login()
+        ssn = self._get_session()
 
         if download_name is not None:
             download_link = filename_magnet_link.sub(
@@ -238,11 +248,11 @@ class qBittorrent(BaseExternalClient):
         }
 
         try:
-            self.ssn.post(
+            ssn.post(
                 f'{self.base_url}/api/v2/torrents/add',
                 files=files
             )
-            self.last_api_call = round(time())
+            self.last_api_call = time()
 
         except RequestException:
             LOGGER.exception("Can't connect to qBittorrent instance: ")
@@ -261,17 +271,17 @@ class qBittorrent(BaseExternalClient):
         return self.statuses[download_id]
 
     def delete_download(self, download_id: str, delete_files: bool) -> None:
-        self._ensure_login()
+        ssn = self._get_session()
 
         try:
-            self.ssn.post(
+            ssn.post(
                 f'{self.base_url}/api/v2/torrents/delete',
                 data={
                     'hashes': download_id,
                     'deleteFiles': delete_files
                 }
             )
-            self.last_api_call = round(time())
+            self.last_api_call = time()
 
         except RequestException:
             LOGGER.exception("Can't connect to qBittorrent instance: ")
@@ -282,9 +292,13 @@ class qBittorrent(BaseExternalClient):
         return
 
     def on_shutdown(self) -> None:
-        if self.last_api_call + self.login_timeout > round(time()):
+        if (
+            self._login_timeout is not None
+            and self.last_api_call + self._login_timeout < time()
+        ):
+            ssn = self._get_session()
             try:
-                self.ssn.post(f'{self._base_url}/api/v2/auth/logout')
+                ssn.post(f'{self._base_url}/api/v2/auth/logout')
 
             except RequestException:
                 LOGGER.exception("Can't connect to qBittorrent instance: ")
@@ -299,9 +313,5 @@ class qBittorrent(BaseExternalClient):
         password: Union[str, None] = None,
         api_token: Union[str, None] = None
     ) -> None:
-        cls._login(
-            base_url,
-            username,
-            password
-        )
+        cls._login(base_url, username, password).close()
         return
