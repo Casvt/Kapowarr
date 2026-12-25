@@ -83,7 +83,13 @@ def list_files(folder: str, ext: Iterable[str] = []) -> List[str]:
             elif (
                 f.is_file()
                 and not f.name.startswith('.')
-                and check_filter(recognize_extension(f.name).lower(), ext)
+                and check_filter(
+                    (
+                        recognize_extension(f.name)
+                        or splitext(f.name)[1]
+                    ).lower(),
+                    ext
+                )
             ):
                 files.append(f.path)
 
@@ -335,6 +341,21 @@ def recognize_extension(
     filepath: str,
     extension_collection: Iterable[str] = FileConstants.SCANNABLE_EXTENSIONS
 ) -> str:
+    """Extract the file extension from a filepath/filename, but only if it is
+    one of the recognised extensions in the collection. Works better than
+    splitext because this function also correctly extracts extensions like
+    `.tar.gz`.
+
+    Args:
+        filepath (str): The filepath or filename.
+        extension_collection (Iterable[str], optional): The collection of
+            extensions that can be returned if found.
+            Defaults to FileConstants.SCANNABLE_EXTENSIONS.
+
+    Returns:
+        str: The extension, or an empty string if there is no extension or it is
+            not in the collection.
+    """
     for extension in extension_collection:
         if filepath.endswith(extension):
             return extension
