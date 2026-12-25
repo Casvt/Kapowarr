@@ -56,6 +56,12 @@ const enqueueFailureReasonMap = {
 	no_download_client_available: "No download client available"
 }
 
+const linkRejectedReasonMap = {
+	invalid_extension: "The extension of the file is invalid",
+	extension_not_found: "Could not detect extension of the file",
+	temporarily_unavailable: "Downloading the file is temporarily not possible"
+}
+
 //
 // Filling data
 //
@@ -456,6 +462,12 @@ function addManualSearch(link, web_link, indexer_id, title, force, button, api_k
 				img.src = `${url_base}/static/img/download.svg`;
 				button.classList.add('error');
 				button.title = enqueueFailureReasonMap[json.result.reason];
+			}
+			else if (json.error === "DownloadLinkRejected") {
+				img.classList.remove('spinning');
+				img.src = `${url_base}/static/img/download.svg`;
+				button.classList.add('error');
+				button.title = linkRejectedReasonMap[json.result.reason];
 			}
 			else if (json.error === "DownloadLinkBroken") {
 				img.classList.remove('spinning');

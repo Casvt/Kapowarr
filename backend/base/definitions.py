@@ -512,8 +512,13 @@ class DownloadLinkRejectedReason(BaseEnum):
     "The reason a download link was rejected"
 
     INVALID_EXTENSION = "invalid_extension"
+    "The extension of the file is invalid"
+
     EXTENSION_NOT_FOUND = "extension_not_found"
+    "Could not detect extension of the file"
+
     TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
+    "Downloading the file is temporarily not possible"
 
 
 class DownloadType(BaseEnum):
