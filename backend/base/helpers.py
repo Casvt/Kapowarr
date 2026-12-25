@@ -1185,14 +1185,21 @@ class Session(RSession):
             cert, json
         )
 
-        if self.fs.is_cf_challenge(result.status_code, result.headers):
-            fs_result = self.fs.handle_cf_block(result.url)
-
-            if fs_result:
-                result.url = fs_result["url"]
-                result.status_code = fs_result["status"]
-                result._content = fs_result["response"].encode("utf-8")
-                result.headers = CaseInsensitiveDict(fs_result["headers"])
+        if (
+            self.fs.is_cf_challenge(result.status_code, result.headers)
+            and self.fs.handle_cf_block(result.url)
+        ):
+            challenged_url = result.url
+            ua, clearance = self.fs.get_ua_cookies(challenged_url)
+            result = super().request(
+                method, challenged_url, None, data,
+                {**(headers or {}), "User-Agent": ua},
+                {"cf_clearance": clearance}, files, auth,
+                timeout, allow_redirects,
+                proxies, hooks,
+                stream, verify,
+                cert, json
+            )
 
         if 400 <= result.status_code < 500:
             LOGGER.warning(
@@ -1279,17 +1286,25 @@ class AsyncSession(ClientSession):
                 )
                 continue
 
-            if self.fs.is_cf_challenge(result.status, result.headers):
-                fs_result = await self.fs.handle_cf_block_async(str(result.url))
-
-                if fs_result:
-                    result._url = URL(fs_result["url"])
-                    result._real_url = URL(fs_result["url"])
-                    result.status = fs_result["status"]
-                    result._body = fs_result["response"].encode("utf-8")
-                    result._headers = CIMultiDictProxy(CIMultiDict(
-                        fs_result["headers"]
-                    ))
+            if (
+                self.fs.is_cf_challenge(result.status, result.headers)
+                and await self.fs.handle_cf_block_async(str(result.url))
+            ):
+                challenged_url = str(result.url)
+                ua, clearance = self.fs.get_ua_cookies(challenged_url)
+                result.release()
+                result = await super()._request(
+                    method, challenged_url,
+                    **{
+                        **kwargs,
+                        "params": None,
+                        "headers": {
+                            **(kwargs.get("headers") or {}),
+                            "User-Agent": ua
+                        },
+                        "cookies": {"cf_clearance": clearance}
+                    }
+                )
 
             if 400 <= result.status < 500:
                 LOGGER.warning(

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from asyncio import Semaphore
-from datetime import datetime, timezone
 from time import time
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Tuple, Union
 from urllib.parse import urlparse
@@ -24,24 +23,6 @@ if TYPE_CHECKING:
 class FSCache:
     cookie_mapping: Dict[str, Tuple[str, float]] = {}
     ua_mapping: Dict[str, str] = {}
-
-    @staticmethod
-    def _build_cookie(cookie: Dict[str, Any]) -> str:
-        result = f"{cookie['value']}; SameSite={cookie['sameSite']}; Partitioned"
-        if cookie["httpOnly"]:
-            result += "; HttpOnly"
-        if cookie["secure"]:
-            result += "; Secure"
-        if cookie["path"]:
-            result += f"; Path={cookie['path']}"
-        if cookie["domain"]:
-            result += f"; Domain={cookie['domain'].lstrip('.')}"
-        if cookie["expiry"]:
-            timestamp = datetime.fromtimestamp(
-                cookie["expiry"], tz=timezone.utc
-            )
-            result += f"; Expires={timestamp.strftime('%a, %d %b %Y %H:%M:%S GMT')}"
-        return result
 
     @classmethod
     def get_ua_cookies(cls, url: str) -> Tuple[str, str]:
@@ -84,11 +65,9 @@ class FSCache:
             if cookie["name"] == "cf_clearance":
                 cls.ua_mapping[domain] = fs_response["userAgent"]
                 cls.cookie_mapping[domain] = (
-                    cls._build_cookie(cookie),
-                    cookie["expiry"]
+                    cookie["value"], cookie["expiry"]
                 )
                 break
-
         return
 
 
@@ -207,68 +186,66 @@ class FlareSolverr:
         """
         return FSCache.get_ua_cookies(url)
 
-    def handle_cf_block(self, url: str) -> Union[None, Dict[str, Any]]:
-        """Let FS handle a URL to aquire cleared cookies and UA. These become
-        available using `get_ua_cookies()` after this method completes.
+    def handle_cf_block(self, url: str) -> bool:
+        """Let FS clear the site of a URL that got a CF challenge. The UA and
+        cookie to retry the request with are then available using
+        `get_ua_cookies()`.
 
         Args:
-            url (str): The URL to clear.
+            url (str): The URL that got the challenge.
 
         Returns:
-            Union[None, Dict[str, Any]]: None if FlareSolverr couldn't solve the
-                problem, or a dictionary with the FlareSolverr response.
+            bool: Whether FS successfully resolved the challenge.
         """
         if not self.base_url:
             LOGGER.warning(
                 "Request blocked by CloudFlare and FlareSolverr not setup"
             )
             StatusHandlers().report(StatusType.CF_CHALLENGE_WITH_NO_FS, '')
-            return
+            return False
 
+        url_parts = urlparse(url)
         try:
             with Session(retry=False) as session:
                 result = self.__api_request(
                     self.base_url, session,
                     {
                         'cmd': 'request.get',
-                        'url': url,
+                        'url': f"{url_parts.scheme}://{url_parts.netloc}/",
                         'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
                         **(self.proxy_data or {})
                     }
                 )["solution"]
 
         except (RequestException, ValueError, KeyError):
-            return
+            return False
 
         if result["response"] is None:
             # FlareSolverr responded, but content of
             # returned webpage is empty.
-            return
+            return False
 
         FSCache.set_ua_cookies(url, result)
 
-        return result
+        return True
 
-    async def handle_cf_block_async(
-        self,
-        url: str,
-    ) -> Union[None, Dict[str, Any]]:
-        """Let FS handle a URL to aquire cleared cookies and UA. These become
-        available using `get_ua_cookies()` after this method completes.
+    async def handle_cf_block_async(self, url: str) -> bool:
+        """Let FS clear the site of a URL that got a CF challenge. The UA and
+        cookie to retry the request with are then available using
+        `get_ua_cookies()`.
 
         Args:
-            url (str): The URL to clear.
+            url (str): The URL that got the challenge.
 
         Returns:
-            Union[None, Dict[str, Any]]: None if FlareSolverr couldn't solve the
-                problem, or a dictionary with the FlareSolverr response.
+            bool: Whether FS successfully resolved the challenge.
         """
         if not self.base_url:
             LOGGER.warning(
                 "Request blocked by CloudFlare and FlareSolverr not setup"
             )
             StatusHandlers().report(StatusType.CF_CHALLENGE_WITH_NO_FS, '')
-            return
+            return False
 
         # Technically this makes it a max amount of FS sessions per AsyncSession
         # instance, but in most cases the application only has one AsyncSession
@@ -278,6 +255,7 @@ class FlareSolverr:
                 Constants.MAX_CONCURRENT_FS_SESSIONS
             )
 
+        url_parts = urlparse(url)
         try:
             async with self.session_semaphore, \
                 AsyncSession(retry=False) as session:
@@ -285,20 +263,20 @@ class FlareSolverr:
                     self.base_url, session,
                     {
                         'cmd': 'request.get',
-                        'url': url,
+                        'url': f"{url_parts.scheme}://{url_parts.netloc}/",
                         'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
                         **(self.proxy_data or {})
                     }
                 ))["solution"]
 
         except (ClientError, TimeoutError, ValueError, KeyError):
-            return
+            return False
 
         if result["response"] is None:
             # FlareSolverr responded, but content of
             # returned webpage is empty.
-            return
+            return False
 
         FSCache.set_ua_cookies(url, result)
 
-        return result
+        return True
