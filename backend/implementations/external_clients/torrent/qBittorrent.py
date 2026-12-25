@@ -27,12 +27,17 @@ from backend.internals.settings import Settings
 class qBittorrent(BaseExternalClient):
     state_mapping = {
         'queuedDL': DownloadState.QUEUED_STATE,
+
         'pausedDL': DownloadState.PAUSED_STATE,
+        'stoppedDL': DownloadState.PAUSED_STATE,
+
         'checkingDL': DownloadState.DOWNLOADING_STATE,
         'metaDL': DownloadState.DOWNLOADING_STATE,
+        'forcedMetaDL': DownloadState.DOWNLOADING_STATE,
         'checkingResumeData': DownloadState.DOWNLOADING_STATE,
         'downloading': DownloadState.DOWNLOADING_STATE,
         'forcedDL': DownloadState.DOWNLOADING_STATE,
+        'stalledDL': DownloadState.DOWNLOADING_STATE,
 
         'queuedUP': DownloadState.SEEDING_STATE,
         'uploading': DownloadState.SEEDING_STATE,
@@ -185,7 +190,9 @@ class qBittorrent(BaseExternalClient):
                 torrent['state'],
                 DownloadState.IMPORTING_STATE
             )
-            if torrent['state'] in ('metaDL', 'stalledDL', 'checkingDL'):
+            if torrent['state'] in (
+                'metaDL', 'forcedMetaDL', 'stalledDL', 'checkingDL'
+            ):
                 # Torrent is failing
                 if self.fail_timestamps[t_hash] is None:
                     self.fail_timestamps[t_hash] = round(time())
