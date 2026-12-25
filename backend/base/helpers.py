@@ -1094,7 +1094,7 @@ def _running_urllib3_v2_and_above() -> bool:
     return major_version >= 2
 
 
-def retry(
+def init_urllib_retry(
     total: int,
     method_whitelist: Collection[str],
     status_forcelist: Collection[int],
@@ -1137,21 +1137,22 @@ class Session(RSession):
     or any other `requests.exceptions.RequestException`.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, retry: bool = True) -> None:
         from backend.implementations.flaresolverr import FlareSolverr
 
         super().__init__()
 
         self.fs = FlareSolverr()
 
-        retries = retry(
-            total=Constants.TOTAL_RETRIES,
-            method_whitelist=[],
-            status_forcelist=Constants.STATUS_FORCELIST_RETRIES,
-            backoff_factor=Constants.BACKOFF_FACTOR_RETRIES
-        )
-        self.mount("http://", HTTPAdapter(max_retries=retries))
-        self.mount("https://", HTTPAdapter(max_retries=retries))
+        if retry:
+            retries = init_urllib_retry(
+                total=Constants.TOTAL_RETRIES,
+                method_whitelist=[],
+                status_forcelist=Constants.STATUS_FORCELIST_RETRIES,
+                backoff_factor=Constants.BACKOFF_FACTOR_RETRIES
+            )
+            self.mount("http://", HTTPAdapter(max_retries=retries))
+            self.mount("https://", HTTPAdapter(max_retries=retries))
 
         self.headers.update({"User-Agent": Constants.DEFAULT_USERAGENT})
 
@@ -1219,7 +1220,7 @@ class AsyncSession(ClientSession):
     `aiohttp.client_exceptions.ClientError`.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, retry: bool = True) -> None:
         from backend.implementations.flaresolverr import FlareSolverr
 
         super().__init__(
@@ -1231,6 +1232,7 @@ class AsyncSession(ClientSession):
             trust_env=True
         )
 
+        self.retry = retry
         self.fs = FlareSolverr()
 
         return
@@ -1238,12 +1240,13 @@ class AsyncSession(ClientSession):
     async def _request(self, *args, **kwargs):
         method, url = args[0], args[1]
         sleep_time = Constants.BACKOFF_FACTOR_RETRIES
+        total_retries = Constants.TOTAL_RETRIES if self.retry else 1
 
         ua, cf_cookie = self.fs.get_ua_cookies(url)
         self.headers.update({"User-Agent": ua})
         self.cookie_jar.update_cookies({"cf_clearance": cf_cookie})
 
-        for round in range(1, Constants.TOTAL_RETRIES + 1):
+        for round in range(1, total_retries + 1):
             try:
                 response = await super()._request(*args, **kwargs)
                 LOGGER.debug(
@@ -1253,11 +1256,14 @@ class AsyncSession(ClientSession):
                     int(response.headers.get('Content-Length', -1))
                 )
 
-                if response.status in Constants.STATUS_FORCELIST_RETRIES:
+                if (
+                    self.retry
+                    and response.status in Constants.STATUS_FORCELIST_RETRIES
+                ):
                     raise ClientError
 
             except ClientError:
-                if round == Constants.TOTAL_RETRIES:
+                if round == total_retries:
                     # Exhausted retries
                     raise
 
@@ -1275,7 +1281,7 @@ class AsyncSession(ClientSession):
 
             if response.status == 403:
                 fs_result = await self.fs.handle_cf_block_async(
-                    self, str(response.url), response.headers
+                    str(response.url), response.headers
                 )
 
                 if fs_result:

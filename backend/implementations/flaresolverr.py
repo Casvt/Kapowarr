@@ -8,6 +8,7 @@ from time import time
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Tuple, Union
 from urllib.parse import urlparse
 
+from aiohttp import ClientError
 from requests import RequestException
 
 from backend.base.definitions import Constants, ProxyType, StatusType
@@ -221,16 +222,20 @@ class FlareSolverr:
             StatusHandlers().report(StatusType.CF_CHALLENGE_WITH_NO_FS, '')
             return
 
-        with Session() as session:
-            result = self.__api_request(
-                self.base_url, session,
-                {
-                    'cmd': 'request.get',
-                    'url': url,
-                    'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
-                    **(self.proxy_data or {})
-                }
-            )["solution"]
+        try:
+            with Session(retry=False) as session:
+                result = self.__api_request(
+                    self.base_url, session,
+                    {
+                        'cmd': 'request.get',
+                        'url': url,
+                        'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
+                        **(self.proxy_data or {})
+                    }
+                )["solution"]
+
+        except (RequestException, ValueError, KeyError):
+            return
 
         if result["response"] is None:
             # FlareSolverr responded, but content of
@@ -243,7 +248,6 @@ class FlareSolverr:
 
     async def handle_cf_block_async(
         self,
-        session: AsyncSession,
         url: str,
         headers: Mapping[str, str]
     ) -> Union[None, Dict[str, Any]]:
@@ -251,7 +255,6 @@ class FlareSolverr:
         available using `get_ua_cookies()` after this method completes.
 
         Args:
-            session (AsyncSession): The session to make the request to FS with.
             url (str): The URL to clear.
             headers (Mapping[str, str]): The response headers from the
                 (possibly) blocked request.
@@ -283,16 +286,21 @@ class FlareSolverr:
                 Constants.MAX_CONCURRENT_FS_SESSIONS
             )
 
-        async with self.session_semaphore:
-            result = (await self.__async_api_request(
-                self.base_url, session,
-                {
-                    'cmd': 'request.get',
-                    'url': url,
-                    'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
-                    **(self.proxy_data or {})
-                }
-            ))["solution"]
+        try:
+            async with self.session_semaphore, \
+                AsyncSession(retry=False) as session:
+                result = (await self.__async_api_request(
+                    self.base_url, session,
+                    {
+                        'cmd': 'request.get',
+                        'url': url,
+                        'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
+                        **(self.proxy_data or {})
+                    }
+                ))["solution"]
+
+        except (ClientError, TimeoutError, ValueError, KeyError):
+            return
 
         if result["response"] is None:
             # FlareSolverr responded, but content of
