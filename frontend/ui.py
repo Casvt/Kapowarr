@@ -9,7 +9,6 @@ from flask import Blueprint, redirect, render_template, request, send_file
 from backend.internals.server import Server
 
 ui = Blueprint('ui', __name__)
-methods = ['GET']
 ALLOWED_THEMES = ["", "dark-mode"]
 
 
@@ -26,7 +25,7 @@ def render(filename: str, **kwargs: Any) -> str:
     )
 
 
-@ui.route('/manifest.json', methods=methods)
+@ui.route('/manifest.json')
 def ui_manifest():
     return send_file(
         BytesIO(dumps(
@@ -56,91 +55,91 @@ def ui_manifest():
     ), 200
 
 
-@ui.route('/login', methods=methods)
+@ui.route('/login')
 def ui_login():
     return render('login.html')
 
 
-@ui.route('/', methods=methods)
+@ui.route('/')
 def ui_volumes():
     return render('volumes.html')
 
 
-@ui.route('/add', methods=methods)
+@ui.route('/add')
 def ui_add_volume():
     return render('add_volume.html')
 
 
-@ui.route('/library-import', methods=methods)
+@ui.route('/library-import')
 def ui_library_import():
     return render('library_import.html')
 
 
-@ui.route('/volumes/<id>', methods=methods)
+@ui.route('/volumes/<id>')
 def ui_view_volume(id):
     return render('view_volume.html')
 
 
-@ui.route('/activity/queue', methods=methods)
+@ui.route('/activity/queue')
 def ui_queue():
     return render('queue.html')
 
 
-@ui.route('/activity/history', methods=methods)
+@ui.route('/activity/history')
 def ui_history():
     return render('history.html')
 
 
-@ui.route('/activity/blocklist', methods=methods)
+@ui.route('/activity/blocklist')
 def ui_blocklist():
     return render('blocklist.html')
 
 
-@ui.route('/system/status', methods=methods)
+@ui.route('/system/status')
 def ui_status():
     return render('status.html')
 
 
-@ui.route('/system/tasks', methods=methods)
+@ui.route('/system/tasks')
 def ui_tasks():
     return render('tasks.html')
 
 
-@ui.route('/system/backups', methods=methods)
+@ui.route('/system/backups')
 def ui_backup():
     return render('backups.html')
 
 
-@ui.route('/settings', methods=methods)
+@ui.route('/settings')
 def ui_settings():
     return redirect(f'{Server.url_base}/settings/mediamanagement')
 
 
-@ui.route('/settings/mediamanagement', methods=methods)
+@ui.route('/settings/mediamanagement')
 def ui_mediamanagement():
     return render('settings_mediamanagement.html')
 
 
-@ui.route('/settings/indexers', methods=methods)
+@ui.route('/settings/indexers')
 def ui_indexers():
     return render('settings_indexers.html')
 
 
-@ui.route('/settings/download', methods=methods)
+@ui.route('/settings/download')
 def ui_download():
     return render('settings_download.html')
 
 
-@ui.route('/settings/downloadclients', methods=methods)
+@ui.route('/settings/downloadclients')
 def ui_download_clients():
     return render('settings_download_clients.html')
 
 
-@ui.route('/settings/metadata', methods=methods)
+@ui.route('/settings/metadata')
 def ui_metadata():
     return render('settings_metadata.html')
 
 
-@ui.route('/settings/general', methods=methods)
+@ui.route('/settings/general')
 def ui_general():
     return render('settings_general.html')

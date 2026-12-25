@@ -21,10 +21,14 @@ from waitress.server import create_server
 from waitress.task import ThreadedTaskDispatcher as TTD
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
-from backend.base.definitions import (Constants, StartType, StartTypeHandler,
-                                      WebSocketEvent, WebSocketEventType)
+from backend.base.custom_exceptions import (ApiKeyInvalid, BadRequest,
+                                            InternalError, MethodNotAllowed,
+                                            NotFound, PasswordInvalid)
+from backend.base.definitions import (Constants, KapowarrException, StartType,
+                                      StartTypeHandler, WebSocketEvent,
+                                      WebSocketEventType)
 from backend.base.files import folder_path
-from backend.base.helpers import Singleton
+from backend.base.helpers import Singleton, return_api
 from backend.base.logging import LOGGER, setup_logging
 from backend.internals.db import (DBConnectionManager, close_db,
                                   set_db_location,
@@ -86,6 +90,7 @@ class Server(metaclass=Singleton):
         from frontend.api import api
         from frontend.ui import ui
 
+        # Setup webserver
         app = Flask(
             __name__,
             template_folder=folder_path('frontend', 'templates'),
@@ -99,6 +104,44 @@ class Server(metaclass=Singleton):
         json_provider.compact = False
         app.json = json_provider
 
+        # Add error handlers
+        @app.errorhandler(400)
+        def bad_request(e):
+            return return_api(**BadRequest().api_response)
+
+        @app.errorhandler(404)
+        def not_found(e):
+            if request.path.startswith(Constants.API_PREFIX):
+                return return_api(**NotFound().api_response)
+            return render_template('page_not_found.html')
+
+        @app.errorhandler(405)
+        def method_not_allowed(e):
+            return return_api(**MethodNotAllowed().api_response)
+
+        @app.errorhandler(500)
+        def internal_error(e):
+            return return_api(**InternalError().api_response)
+
+        @app.errorhandler(KapowarrException)
+        def kapowarr_exception(e: KapowarrException):
+            if isinstance(e, (ApiKeyInvalid, PasswordInvalid)):
+                ip = request.environ.get(
+                    'HTTP_X_FORWARDED_FOR',
+                    request.remote_addr
+                )
+                LOGGER.warning(f'Unauthorised request from {ip}')
+
+            return return_api(**e.api_response)
+
+        # Add endpoints
+        app.register_blueprint(ui)
+        app.register_blueprint(api, url_prefix=Constants.API_PREFIX)
+
+        # Setup db handling
+        app.teardown_appcontext(close_db)
+
+        # Setup websocket
         ws = WebSocket()
         ws.init_app(
             app,
@@ -124,32 +167,6 @@ class Server(metaclass=Singleton):
                 return False
 
             return True
-
-        # Add error handlers
-        @app.errorhandler(400)
-        def bad_request(e):
-            return {'error': 'BadRequest', 'result': {}}, 400
-
-        @app.errorhandler(404)
-        def not_found(e):
-            if request.path.startswith(Constants.API_PREFIX):
-                return {'error': 'NotFound', 'result': {}}, 404
-            return render_template('page_not_found.html')
-
-        @app.errorhandler(405)
-        def method_not_allowed(e):
-            return {'error': 'MethodNotAllowed', 'result': {}}, 405
-
-        @app.errorhandler(500)
-        def internal_error(e):
-            return {'error': 'InternalError', 'result': {}}, 500
-
-        # Add endpoints
-        app.register_blueprint(ui)
-        app.register_blueprint(api, url_prefix=Constants.API_PREFIX)
-
-        # Setup db handling
-        app.teardown_appcontext(close_db)
 
         return app
 

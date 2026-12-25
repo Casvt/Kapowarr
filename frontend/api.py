@@ -5,22 +5,24 @@ from datetime import datetime
 from io import BytesIO
 from os import remove
 from os.path import basename, splitext
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Union
 
 from flask import Blueprint, after_this_request, request, send_file
 
-from backend.base.custom_exceptions import (InvalidDatabaseFile,
-                                            InvalidKeyValue, KeyNotFound)
+from backend.base.custom_exceptions import (ApiKeyInvalid, InvalidDatabaseFile,
+                                            InvalidKeyValue, KeyNotFound,
+                                            PasswordInvalid)
 from backend.base.definitions import (BlocklistReason, BlocklistReasonID,
-                                      CredentialData, CredentialSource,
-                                      DownloadService, DownloadType, FileMatch,
+                                      Constants, CredentialData,
+                                      CredentialSource, DownloadService,
+                                      DownloadType, FileMatch,
                                       IndexerClientField,
-                                      InvalidDatabaseReason, KapowarrException,
-                                      LibraryFilter, LibrarySorting,
-                                      MonitorScheme, SpecialVersion, StartType,
-                                      StatusType, VolumeData)
+                                      InvalidDatabaseReason, LibraryFilter,
+                                      LibrarySorting, MonitorScheme,
+                                      SpecialVersion, StartType, StatusType,
+                                      VolumeData)
 from backend.base.files import folder_path
-from backend.base.helpers import hash_credential
+from backend.base.helpers import hash_credential, return_api
 from backend.base.logging import LOGGER, get_log_file_contents
 from backend.features.download_queue import (DownloadHandler,
                                              delete_download_history,
@@ -60,35 +62,15 @@ from backend.internals.status import StatusHandlers
 api = Blueprint('api', __name__)
 
 
-def return_api(
-    result: Any,
-    error: Union[str, None] = None,
-    code: int = 200
-) -> Tuple[Dict[str, Any], int]:
-    return {'error': error, 'result': result}, code
-
-
-def error_handler(method) -> Any:
-    """Used as decodator. Catches the errors that can occur in the endpoint and returns the correct api error
-    """
-    def wrapper(*args, **kwargs):
-        try:
-            return method(*args, **kwargs)
-
-        except KapowarrException as e:
-            return return_api(**e.api_response)
-
-    wrapper.__name__ = method.__name__
-    return wrapper
-
-
 def extract_key(request, key: str, check_existence: bool = True) -> Any:
     """Extract and format a value of a parameter from a request
 
     Args:
         request (Request): The request from which to get the values.
         key (str): The key of which to get and format the value.
-        check_existence (bool, optional): Require the key to be given in the request. Defaults to True.
+        check_existence (bool, optional): Require the key to be given in the
+            request.
+            Defaults to True.
 
     Raises:
         KeyNotFound: The key is not found in the request.
@@ -188,36 +170,29 @@ def extract_key(request, key: str, check_existence: bool = True) -> Any:
 
 
 # region Authentication
-def auth(method):
-    """Used as decorator and, if applied to route, restricts the route to authorized users only
-    """
-    def wrapper(*args, **kwargs):
-        if not request.path.endswith('/cover'):
-            LOGGER.debug(f'{request.method} {request.path}')
+def auth():
+    if not request.path.endswith('/cover'):
+        LOGGER.debug(f'{request.method} {request.path}')
 
+    if request.path not in (
+        f'{Constants.API_PREFIX}/auth',
+        f'{Constants.API_PREFIX}/public'
+    ):
         try:
             extract_key(request, 'api_key')
         except (KeyNotFound, InvalidKeyValue):
-            ip = request.environ.get(
-                'HTTP_X_FORWARDED_FOR',
-                request.remote_addr
-            )
-            LOGGER.warning(f'Unauthorised request from {ip}')
-            return return_api({}, 'ApiKeyInvalid', 401)
+            raise ApiKeyInvalid()
 
-        StartTypeHandlers.diffuse_timer(StartType.RESTART_HOSTING_CHANGES)
-        StartTypeHandlers.diffuse_timer(StartType.RESTART_DB_CHANGES)
+    StartTypeHandlers.diffuse_timer(StartType.RESTART_HOSTING_CHANGES)
+    StartTypeHandlers.diffuse_timer(StartType.RESTART_DB_CHANGES)
 
-        result = method(*args, **kwargs)
+    return
 
-        if result[1] > 300:
-            LOGGER.debug(
-                f'{request.method} {request.path} {result[1]} {result[0]}')
 
-        return result
-
-    wrapper.__name__ = method.__name__
-    return wrapper
+@api.before_request
+def api_before_request() -> None:
+    auth()
+    return
 
 
 @api.route('/auth', methods=['POST'])
@@ -244,22 +219,18 @@ def api_auth():
         password_correct = hashed_password == settings.auth_password
 
         if not (username_correct and password_correct):
-            LOGGER.warning(f'Login attempt failed from {ip}')
-            return return_api({}, 'PasswordInvalid', 401)
+            raise PasswordInvalid
 
     LOGGER.info(f'Login attempt successful from {ip}')
     return return_api({'api_key': settings.api_key})
 
 
 @api.route('/auth/check', methods=['POST'])
-@error_handler
-@auth
 def api_auth_check():
     return return_api({})
 
 
 @api.route('/public', methods=['GET'])
-@error_handler
 def api_public():
     settings = Settings().get_settings()
 
@@ -279,20 +250,16 @@ def api_public():
 
 # region System
 @api.route('/system/about', methods=['GET'])
-@error_handler
-@auth
 def api_about():
     return return_api(get_about_data())
 
 
 @api.route('/system/status', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_status_checks():
     if request.method == 'GET':
         return return_api(StatusHandlers().get_all())
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         status_type = extract_key(
             request, 'type', check_existence=False
         )
@@ -304,8 +271,6 @@ def api_status_checks():
 
 
 @api.route('/system/logs', methods=['GET'])
-@error_handler
-@auth
 def api_logs():
     sio = get_log_file_contents()
 
@@ -317,8 +282,6 @@ def api_logs():
 
 
 @api.route('/system/tasks', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_tasks():
     task_handler = TaskHandler()
 
@@ -326,7 +289,7 @@ def api_tasks():
         tasks = task_handler.get_all()
         return return_api(tasks)
 
-    elif request.method == 'POST':
+    else: # POST
         data = request.get_json()
         if not isinstance(data, dict):
             raise InvalidKeyValue(value=data)
@@ -380,22 +343,18 @@ def api_tasks():
 
 
 @api.route('/system/tasks/history', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_task_history():
     if request.method == 'GET':
         offset = extract_key(request, 'offset', False)
         tasks = get_task_history(offset)
         return return_api(tasks)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_task_history()
         return return_api({})
 
 
 @api.route('/system/tasks/planning', methods=['GET', 'PUT'])
-@error_handler
-@auth
 def api_task_planning():
     th = TaskHandler()
 
@@ -403,7 +362,7 @@ def api_task_planning():
         result = th.get_task_planning()
         return return_api(result)
 
-    elif request.method == 'PUT':
+    else: # PUT
         data = request.get_json()
         if not isinstance(data, dict):
             raise InvalidKeyValue(value=data)
@@ -423,8 +382,6 @@ def api_task_planning():
 
 
 @api.route('/system/tasks/<int:task_id>', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_task(task_id: int):
     task_handler = TaskHandler()
 
@@ -432,22 +389,18 @@ def api_task(task_id: int):
         task = task_handler.get_one(task_id)
         return return_api(task)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         task_handler.remove(task_id)
         return return_api({})
 
 
 @api.route('/system/power/shutdown', methods=['POST'])
-@error_handler
-@auth
 def api_shutdown():
     Server().shutdown()
     return return_api({})
 
 
 @api.route('/system/power/restart', methods=['POST'])
-@error_handler
-@auth
 def api_restart():
     Server().restart()
     return return_api({})
@@ -455,8 +408,6 @@ def api_restart():
 
 # region Database Backup
 @api.route('/system/database', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_database():
     if request.method == "GET":
         filepath = create_database_copy(folder_path('db'))
@@ -472,7 +423,7 @@ def api_database():
             download_name=basename(filepath)
         ), 200
 
-    elif request.method == "POST":
+    else: # POST
         if "file" not in request.files:
             raise KeyNotFound("file")
 
@@ -502,15 +453,11 @@ def api_database():
 
 
 @api.route('/system/database/backups', methods=['GET'])
-@error_handler
-@auth
 def api_backups():
     return return_api(get_backups())
 
 
 @api.route('/system/database/backups/<int:b_idx>', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_backup(b_idx: int):
     if request.method == "GET":
         filepath = get_backup(b_idx)['filepath']
@@ -520,7 +467,7 @@ def api_backup(b_idx: int):
             download_name=basename(filepath)
         ), 200
 
-    elif request.method == "POST":
+    else: # POST
         data = request.get_json()
 
         if not isinstance(data, dict):
@@ -541,8 +488,6 @@ def api_backup(b_idx: int):
 
 # region Settings
 @api.route('/settings', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_settings():
     settings = Settings()
     if request.method == 'GET':
@@ -579,7 +524,7 @@ def api_settings():
 
         return return_api(settings.get_public_settings().todict())
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         data = request.get_json()
 
         reset_keys = data.get('reset_keys')
@@ -622,8 +567,6 @@ def api_settings():
 
 
 @api.route('/settings/api_key', methods=['POST'])
-@error_handler
-@auth
 def api_settings_api_key():
     settings = Settings()
     settings.generate_api_key()
@@ -631,16 +574,12 @@ def api_settings_api_key():
 
 
 @api.route('/settings/availableformats', methods=['GET'])
-@error_handler
-@auth
 def api_settings_available_formats():
     result = list(ConvertersManager.get_available_formats())
     return return_api(result)
 
 
 @api.route('/rootfolder', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_rootfolder():
     root_folders = RootFolders()
 
@@ -651,7 +590,7 @@ def api_rootfolder():
         ]
         return return_api(result)
 
-    elif request.method == 'POST':
+    else: # POST
         data: dict = request.get_json()
         folder = data.get('folder')
         if folder is None:
@@ -661,8 +600,6 @@ def api_rootfolder():
 
 
 @api.route('/rootfolder/<int:id>', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_rootfolder_id(id: int):
     root_folders = RootFolders()
 
@@ -677,21 +614,19 @@ def api_rootfolder_id(id: int):
         root_folders.rename(id, folder)
         return return_api({})
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         root_folders.delete(id)
         return return_api({})
 
 
 @api.route('/remotemapping', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_remote_mappings():
     remote_mappings = RemoteMappings
 
     if request.method == 'GET':
         return return_api(remote_mappings.get_all())
 
-    elif request.method == 'POST':
+    else: # POST
         data: dict = request.get_json()
 
         external_download_client_id = data.get('external_download_client_id')
@@ -722,8 +657,6 @@ def api_remote_mappings():
 
 
 @api.route('/remotemapping/<int:id>', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_remote_mapping(id: int):
     remote_mapping = RemoteMappings.get_one(id)
 
@@ -774,21 +707,19 @@ def api_remote_mapping(id: int):
         )
         return return_api(result, code=201)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         remote_mapping.delete()
         return return_api({})
 
 
 # region Indexers
 @api.route('/indexers', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_indexers():
     if request.method == 'GET':
         result = IndexerClients.get_all_data()
         return return_api(result)
 
-    elif request.method == 'POST':
+    else: # POST
         data: dict = request.get_json()
         data = {
             k: data.get(k)
@@ -810,8 +741,6 @@ def api_indexers():
 
 
 @api.route('/indexers/options', methods=['GET'])
-@error_handler
-@auth
 def api_indexers_options():
     result = {
         dt.value: {
@@ -827,8 +756,6 @@ def api_indexers_options():
 
 
 @api.route('/indexers/test', methods=['POST'])
-@error_handler
-@auth
 def api_indexers_test():
     data: dict = request.get_json()
     data = {
@@ -859,8 +786,6 @@ def api_indexers_test():
 
 
 @api.route('/indexers/<int:id>', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_indexer(id: int):
     if request.method == 'GET':
         client = IndexerClients.get_client(id)
@@ -877,15 +802,13 @@ def api_indexer(id: int):
         client.update_indexer(data)
         return return_api(client.get_indexer_data())
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         IndexerClients.get_client(id).delete_indexer()
         return return_api({})
 
 
 # region Library Import
 @api.route('/libraryimport', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_library_import():
     if request.method == 'GET':
         folder_filter = extract_key(
@@ -916,7 +839,7 @@ def api_library_import():
         )
         return return_api(result)
 
-    elif request.method == 'POST':
+    else: # POST
         data = request.get_json()
         rename_files = extract_key(request, 'rename_files', False)
 
@@ -935,8 +858,6 @@ def api_library_import():
 
 # region Library + Volumes
 @api.route('/volumes/search', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_volumes_search():
     if request.method == 'GET':
         query = extract_key(request, 'query')
@@ -945,7 +866,7 @@ def api_volumes_search():
             del r["cover"] # type: ignore
         return return_api(search_results)
 
-    elif request.method == 'POST':
+    else: # POST
         data: Dict[str, Any] = request.get_json()
         for key in (
             'comicvine_id',
@@ -980,8 +901,6 @@ def api_volumes_search():
 
 
 @api.route('/volumes', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_volumes():
     if request.method == 'GET':
         query = extract_key(request, 'query', False)
@@ -994,7 +913,7 @@ def api_volumes():
 
         return return_api(volumes)
 
-    elif request.method == 'POST':
+    else: # POST
         data: dict = request.get_json()
 
         comicvine_id = data.get('comicvine_id')
@@ -1049,16 +968,12 @@ def api_volumes():
 
 
 @api.route('/volumes/stats', methods=['GET'])
-@error_handler
-@auth
 def api_volumes_stats():
     result = Library.get_stats()
     return return_api(result)
 
 
 @api.route('/volumes/<int:id>', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_volume(id: int):
     volume = Library.get_volume(id)
 
@@ -1096,15 +1011,13 @@ def api_volume(id: int):
         })
         return return_api(None)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_folder = extract_key(request, 'delete_folder')
         volume.delete(delete_folder=delete_folder)
         return return_api({})
 
 
 @api.route('/volumes/<int:id>/cover', methods=['GET'])
-@error_handler
-@auth
 def api_volume_cover(id: int):
     cover = Library.get_volume(id).get_cover()
     return send_file(
@@ -1114,8 +1027,6 @@ def api_volume_cover(id: int):
 
 
 @api.route('/issues/<int:id>', methods=['GET', 'PUT'])
-@error_handler
-@auth
 def api_issues(id: int):
     issue = Library.get_issue(id)
 
@@ -1123,7 +1034,7 @@ def api_issues(id: int):
         result = issue.get_data()
         return return_api(result)
 
-    elif request.method == 'PUT':
+    else: # PUT
         edit_info: dict = request.get_json()
         monitored = edit_info.get('monitored')
         if monitored is not None:
@@ -1135,8 +1046,6 @@ def api_issues(id: int):
 
 # region Manual File Match
 @api.route('/volumes/<int:id>/manualmatch', methods=['GET', 'PUT'])
-@error_handler
-@auth
 def api_manual_match(id: int):
     Library.get_volume(id)
 
@@ -1144,7 +1053,7 @@ def api_manual_match(id: int):
         result = get_file_matching(id)
         return return_api(result)
 
-    elif request.method == 'PUT':
+    else: # PUT
         file_matching_changes = request.get_json()
         if not isinstance(file_matching_changes, list):
             raise InvalidKeyValue('body', file_matching_changes)
@@ -1174,8 +1083,6 @@ def api_manual_match(id: int):
 
 # region Renaming
 @api.route('/volumes/<int:id>/rename', methods=['GET'])
-@error_handler
-@auth
 def api_rename(id: int):
     Library.get_volume(id)
     all_namings = preview_mass_rename(id)[0]
@@ -1188,8 +1095,6 @@ def api_rename(id: int):
 
 
 @api.route('/issues/<int:id>/rename', methods=['GET'])
-@error_handler
-@auth
 def api_rename_issue(id: int):
     volume_id = Library.get_issue(id).get_data().volume_id
     all_namings = preview_mass_rename(volume_id, id)[0]
@@ -1203,8 +1108,6 @@ def api_rename_issue(id: int):
 
 # region File Conversion
 @api.route('/volumes/<int:id>/convert', methods=['GET'])
-@error_handler
-@auth
 def api_convert(id: int):
     Library.get_volume(id)
     result = preview_mass_convert(id)
@@ -1212,8 +1115,6 @@ def api_convert(id: int):
 
 
 @api.route('/issues/<int:id>/convert', methods=['GET'])
-@error_handler
-@auth
 def api_convert_issue(id: int):
     volume_id = Library.get_issue(id).get_data().volume_id
     result = preview_mass_convert(volume_id, id)
@@ -1222,8 +1123,6 @@ def api_convert_issue(id: int):
 
 # region Search + Download
 @api.route('/volumes/<int:id>/manualsearch', methods=['GET'])
-@error_handler
-@auth
 def api_volume_manual_search(id: int):
     Library.get_volume(id)
     result = manual_search(id)
@@ -1231,8 +1130,6 @@ def api_volume_manual_search(id: int):
 
 
 @api.route('/volumes/<int:id>/download', methods=['POST'])
-@error_handler
-@auth
 def api_volume_download(id: int):
     Library.get_volume(id)
     data = request.get_json()
@@ -1280,8 +1177,6 @@ def api_volume_download(id: int):
 
 
 @api.route('/issues/<int:id>/manualsearch', methods=['GET'])
-@error_handler
-@auth
 def api_issue_manual_search(id: int):
     volume_id = Library.get_issue(id).get_data().volume_id
     result = manual_search(
@@ -1292,8 +1187,6 @@ def api_issue_manual_search(id: int):
 
 
 @api.route('/issues/<int:id>/download', methods=['POST'])
-@error_handler
-@auth
 def api_issue_download(id: int):
     volume_id = Library.get_issue(id).get_data().volume_id
     data = request.get_json()
@@ -1341,8 +1234,6 @@ def api_issue_download(id: int):
 
 
 @api.route('/activity/queue', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_downloads():
     download_handler = DownloadHandler()
 
@@ -1350,7 +1241,7 @@ def api_downloads():
         result = download_handler.get_all()
         return return_api(result)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         download_handler.remove_all()
         return return_api({})
 
@@ -1359,8 +1250,6 @@ def api_downloads():
     '/activity/queue/<int:download_id>',
     methods=['GET', 'PUT', 'DELETE']
 )
-@error_handler
-@auth
 def api_delete_download(download_id: int):
     download_handler = DownloadHandler()
 
@@ -1373,7 +1262,7 @@ def api_delete_download(download_id: int):
         download_handler.set_queue_location(download_id, index)
         return return_api({})
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         data: Dict[str, Any] = request.get_json(silent=True) or {}
         blocklist = data.get('blocklist', False)
         if not isinstance(blocklist, bool):
@@ -1384,8 +1273,6 @@ def api_delete_download(download_id: int):
 
 
 @api.route('/activity/history', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_download_history():
     if request.method == 'GET':
         volume_id: int = extract_key(request, 'volume_id', False)
@@ -1397,14 +1284,12 @@ def api_download_history():
         )
         return return_api(result)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_download_history()
         return return_api({})
 
 
 @api.route('/activity/folder', methods=['DELETE'])
-@error_handler
-@auth
 def api_empty_download_folder():
     DownloadHandler().empty_download_folder()
     return return_api({})
@@ -1412,8 +1297,6 @@ def api_empty_download_folder():
 
 # region Blocklist
 @api.route('/blocklist', methods=['GET', 'POST', 'DELETE'])
-@error_handler
-@auth
 def api_blocklist():
     if request.method == 'GET':
         offset = extract_key(request, 'offset', False)
@@ -1508,28 +1391,24 @@ def api_blocklist():
         ).todict()
         return return_api(result, code=201)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_blocklist()
         return return_api({})
 
 
 @api.route('/blocklist/<int:id>', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_blocklist_entry(id: int):
     if request.method == 'GET':
         result = get_blocklist_entry(id).todict()
         return return_api(result)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_blocklist_entry(id)
         return return_api({})
 
 
 # region Credentials
 @api.route('/credentials', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_credentials():
     cred = Credentials()
 
@@ -1540,7 +1419,7 @@ def api_credentials():
         ]
         return return_api(result)
 
-    elif request.method == 'POST':
+    else: # POST
         data = request.get_json()
         if not isinstance(data, dict):
             raise InvalidKeyValue(value=data)
@@ -1568,29 +1447,25 @@ def api_credentials():
 
 
 @api.route('/credentials/<int:id>', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_credential(id: int):
     cred = Credentials()
     if request.method == 'GET':
         result = cred.get_one(id).todict(hide_password=True)
         return return_api(result)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         cred.delete(id)
         return return_api({})
 
 
 # region External Clients
 @api.route('/externalclients', methods=['GET', 'POST'])
-@error_handler
-@auth
 def api_external_clients():
     if request.method == 'GET':
         result = ExternalClients.get_clients()
         return return_api(result)
 
-    elif request.method == 'POST':
+    else: # POST
         data: dict = request.get_json()
         data = {
             k: data.get(k)
@@ -1615,8 +1490,6 @@ def api_external_clients():
 
 
 @api.route('/externalclients/options', methods=['GET'])
-@error_handler
-@auth
 def api_external_clients_keys():
     result = {
         dt.value: {
@@ -1629,8 +1502,6 @@ def api_external_clients_keys():
 
 
 @api.route('/externalclients/test', methods=['POST'])
-@error_handler
-@auth
 def api_external_clients_test():
     data: dict = request.get_json()
     data = {
@@ -1653,8 +1524,6 @@ def api_external_clients_test():
 
 
 @api.route('/externalclients/<int:id>', methods=['GET', 'PUT', 'DELETE'])
-@error_handler
-@auth
 def api_external_client(id: int):
     if request.method == 'GET':
         client = ExternalClients.get_client(id)
@@ -1675,15 +1544,13 @@ def api_external_client(id: int):
         client.update_client(data)
         return return_api(client.get_client_data())
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         ExternalClients.delete_client(id)
         return return_api({})
 
 
 # region Mass Editor
 @api.route('/masseditor', methods=['POST'])
-@error_handler
-@auth
 def api_mass_editor():
     data = request.get_json()
     if not isinstance(data, dict):
@@ -1714,13 +1581,11 @@ def api_mass_editor():
 
 # region Files
 @api.route('/files/<int:f_id>', methods=['GET', 'DELETE'])
-@error_handler
-@auth
 def api_files(f_id: int):
     if request.method == 'GET':
         result = FilesDB.fetch(file_id=f_id)[0]
         return return_api(result)
 
-    elif request.method == 'DELETE':
+    else: # DELETE
         delete_issue_file(f_id)
         return return_api({})

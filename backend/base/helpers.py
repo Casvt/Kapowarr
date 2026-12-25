@@ -26,12 +26,9 @@ from urllib.parse import quote_plus, unquote, unquote_plus, urlencode, urlsplit
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from bencoding import bdecode
 from cron_converter import Cron
-from multidict import CIMultiDict, CIMultiDictProxy
 from requests import RequestException, Session as RSession
 from requests.adapters import HTTPAdapter, Retry
-from requests.structures import CaseInsensitiveDict
 from urllib3 import __version__ as urllib3_version
-from yarl import URL
 
 from backend.base.custom_exceptions import ClientNotWorking, CredentialInvalid
 from backend.base.definitions import (RAR_EXECUTABLES, BrokenClientReason,
@@ -361,6 +358,25 @@ def get_schedules_next_run(cron_schedule: str) -> int:
     return round(
         Cron(cron_schedule).schedule(datetime.now()).next().timestamp()
     )
+
+
+def return_api(
+    result: Any,
+    error: Union[str, None] = None,
+    code: int = 200
+) -> Tuple[Dict[str, Any], int]:
+    """Format API response data.
+
+    Args:
+        result (Any): The response data.
+        error (Union[str, None], optional): The name of the error, if any.
+            Defaults to None.
+        code (int, optional): The HTTP response code. Defaults to 200.
+
+    Returns:
+        Tuple[Dict[str, Any], int]: Flask route response formatted data.
+    """
+    return {'error': error, 'result': result}, code
 
 
 # region Sequences

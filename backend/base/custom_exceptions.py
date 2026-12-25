@@ -15,6 +15,67 @@ from backend.base.definitions import (ApiResponse, BrokenClientReason,
 from backend.base.logging import LOGGER
 
 
+# region REST responses
+class NotFound(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 404,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
+class BadRequest(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 400,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
+class MethodNotAllowed(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 405,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
+class InternalError(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 500,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
+class ApiKeyInvalid(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 401,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
+class PasswordInvalid(KapowarrException):
+    @property
+    def api_response(self) -> ApiResponse:
+        return {
+            'code': 401,
+            'error': self.__class__.__name__,
+            'result': {}
+        }
+
+
 # region Input/Output
 class KeyNotFound(KapowarrException):
     "A key was not found in the input that is required to be given"
