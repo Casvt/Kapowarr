@@ -167,6 +167,23 @@ class FlareSolverr:
                 return False
         return True
 
+    @staticmethod
+    def is_cf_challenge(status: int, headers: Mapping[str, str]) -> bool:
+        """Determine whether a request got blocked because of a CF challenge.
+
+        Args:
+            status (int): The HTTP status code of the response.
+            headers (Mapping[str, str]): The headers in the response.
+
+        Returns:
+            bool: Whether the request is blocked by the challenge.
+        """
+        return (
+            status == 403
+            and headers.get(Constants.CF_CHALLENGE_HEADER[0])
+            == Constants.CF_CHALLENGE_HEADER[1]
+        )
+
     def is_enabled(self) -> bool:
         """Check if FlareSolverr is enabled.
 
@@ -190,31 +207,17 @@ class FlareSolverr:
         """
         return FSCache.get_ua_cookies(url)
 
-    def handle_cf_block(
-        self,
-        url: str,
-        headers: Mapping[str, str]
-    ) -> Union[None, Dict[str, Any]]:
+    def handle_cf_block(self, url: str) -> Union[None, Dict[str, Any]]:
         """Let FS handle a URL to aquire cleared cookies and UA. These become
         available using `get_ua_cookies()` after this method completes.
 
         Args:
             url (str): The URL to clear.
-            headers (Mapping[str, str]): The response headers from the
-                (possibly) blocked request.
 
         Returns:
-            Union[None, Dict[str, Any]]: None if FlareSolverr wasn't needed or
-                couldn't solve the problem, or a dictionary with the FlareSolverr
-                response.
+            Union[None, Dict[str, Any]]: None if FlareSolverr couldn't solve the
+                problem, or a dictionary with the FlareSolverr response.
         """
-        if (
-            headers.get(Constants.CF_CHALLENGE_HEADER[0])
-            != Constants.CF_CHALLENGE_HEADER[1]
-        ):
-            # Request not failed because of CF block
-            return
-
         if not self.base_url:
             LOGGER.warning(
                 "Request blocked by CloudFlare and FlareSolverr not setup"
@@ -249,28 +252,17 @@ class FlareSolverr:
     async def handle_cf_block_async(
         self,
         url: str,
-        headers: Mapping[str, str]
     ) -> Union[None, Dict[str, Any]]:
         """Let FS handle a URL to aquire cleared cookies and UA. These become
         available using `get_ua_cookies()` after this method completes.
 
         Args:
             url (str): The URL to clear.
-            headers (Mapping[str, str]): The response headers from the
-                (possibly) blocked request.
 
         Returns:
-            Union[None, Dict[str, Any]]: None if FlareSolverr wasn't needed or
-                couldn't solve the problem, or a dictionary with the FlareSolverr
-                response.
+            Union[None, Dict[str, Any]]: None if FlareSolverr couldn't solve the
+                problem, or a dictionary with the FlareSolverr response.
         """
-        if (
-            headers.get(Constants.CF_CHALLENGE_HEADER[0])
-            != Constants.CF_CHALLENGE_HEADER[1]
-        ):
-            # Request not failed because of CF block
-            return
-
         if not self.base_url:
             LOGGER.warning(
                 "Request blocked by CloudFlare and FlareSolverr not setup"

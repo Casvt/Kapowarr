@@ -19,6 +19,7 @@ from backend.base.custom_exceptions import (DownloadLinkBroken,
 from backend.base.definitions import (GC_DOWNLOAD_SERVICE_TERMS,
                                       BlocklistReason, Download,
                                       DownloadClientIdentifier, DownloadGroup,
+                                      DownloadLinkRejectedReason,
                                       DownloadPrepper, DownloadService,
                                       DownloadType,
                                       EnqueuingDownloadFailureReason,
@@ -35,6 +36,7 @@ from backend.implementations.blocklist import (add_to_blocklist,
 from backend.implementations.download_client_manager import DownloadClients
 from backend.implementations.download_prepper_manager import DownloadPreppers
 from backend.implementations.external_client_manager import ExternalClients
+from backend.implementations.flaresolverr import FlareSolverr
 from backend.implementations.indexer_client_manager import IndexerClients
 from backend.implementations.matching import download_group_filter
 from backend.implementations.volumes import Volume
@@ -355,6 +357,11 @@ async def _purify_link(
     if r.status == 429 and download_service == GCDownloadService.GETCOMICS:
         raise DownloadServiceRateLimitReached(DownloadService.GETCOMICS)
 
+    if FlareSolverr.is_cf_challenge(r.status, r.headers):
+        raise DownloadLinkRejected(
+            DownloadLinkRejectedReason.TEMPORARILY_UNAVAILABLE
+        )
+
     if not r.ok:
         raise DownloadLinkBroken(link)
 
@@ -621,8 +628,8 @@ class GetComicsPrepper(DownloadPrepper):
 
         Returns:
             Tuple[Union[Tuple[GCDownloadService, str, DownloadClientIdentifier], None], int]:
-                The service, purified link, client identifier, and next link
-                index, or `None` and the index after the last link.
+                If successful: the service, purified link, client identifier and
+                next link index. If not: `None` and the index after the last link.
         """
         for index in range(start_index, len(links)):
             service, link = links[index]
@@ -645,6 +652,10 @@ class GetComicsPrepper(DownloadPrepper):
 
             except ClientError:
                 # Link blocked by CF and FS not setup
+                continue
+
+            except DownloadLinkRejected:
+                # Link blocked by CF but FS couldn't solve it
                 continue
 
             except DownloadServiceRateLimitReached:
@@ -694,8 +705,11 @@ class GetComicsPrepper(DownloadPrepper):
                 forced_match=self.force_match
             )
 
-        except DownloadLinkRejected:
-            return None, True, False
+        except DownloadLinkRejected as e:
+            if e.reason == DownloadLinkRejectedReason.TEMPORARILY_UNAVAILABLE:
+                return None, True, True
+            else:
+                return None, True, False
 
         except DownloadLinkBroken:
             # Link broken

@@ -19,6 +19,7 @@ from backend.base.definitions import (Constants, Download,
 from backend.base.files import extensionless_filepath
 from backend.base.helpers import Session, normalize_download_link_to_filename
 from backend.base.logging import LOGGER
+from backend.implementations.flaresolverr import FlareSolverr
 from backend.implementations.naming import generate_issue_name
 from backend.implementations.volumes import Volume
 from backend.internals.server import QueueStatusEvent, WebSocket
@@ -197,6 +198,16 @@ class BaseDirectDownload(Download):
                 #   and not the account.
                 raise DownloadServiceRateLimitReached(
                     DownloadService.PIXELDRAIN
+                )
+
+            if (
+                e.response is not None
+                and FlareSolverr.is_cf_challenge(
+                    e.response.status_code, e.response.headers
+                )
+            ):
+                raise DownloadLinkRejected(
+                    DownloadLinkRejectedReason.TEMPORARILY_UNAVAILABLE
                 )
 
             raise DownloadLinkBroken(download_link)

@@ -513,6 +513,7 @@ class DownloadLinkRejectedReason(BaseEnum):
 
     INVALID_EXTENSION = "invalid_extension"
     EXTENSION_NOT_FOUND = "extension_not_found"
+    TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
 
 
 class DownloadType(BaseEnum):

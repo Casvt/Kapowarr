@@ -1185,8 +1185,8 @@ class Session(RSession):
             cert, json
         )
 
-        if result.status_code == 403:
-            fs_result = self.fs.handle_cf_block(result.url, result.headers)
+        if self.fs.is_cf_challenge(result.status_code, result.headers):
+            fs_result = self.fs.handle_cf_block(result.url)
 
             if fs_result:
                 result.url = fs_result["url"]
@@ -1248,17 +1248,17 @@ class AsyncSession(ClientSession):
 
         for round in range(1, total_retries + 1):
             try:
-                response = await super()._request(*args, **kwargs)
+                result = await super()._request(*args, **kwargs)
                 LOGGER.debug(
                     'Made async request: %s "%s" %d %d',
-                    method, response.url,
-                    response.status,
-                    int(response.headers.get('Content-Length', -1))
+                    method, result.url,
+                    result.status,
+                    int(result.headers.get('Content-Length', -1))
                 )
 
                 if (
                     self.retry
-                    and response.status in Constants.STATUS_FORCELIST_RETRIES
+                    and result.status in Constants.STATUS_FORCELIST_RETRIES
                 ):
                     raise ClientError
 
@@ -1279,31 +1279,29 @@ class AsyncSession(ClientSession):
                 )
                 continue
 
-            if response.status == 403:
-                fs_result = await self.fs.handle_cf_block_async(
-                    str(response.url), response.headers
-                )
+            if self.fs.is_cf_challenge(result.status, result.headers):
+                fs_result = await self.fs.handle_cf_block_async(str(result.url))
 
                 if fs_result:
-                    response._url = URL(fs_result["url"])
-                    response._real_url = URL(fs_result["url"])
-                    response.status = fs_result["status"]
-                    response._body = fs_result["response"].encode("utf-8")
-                    response._headers = CIMultiDictProxy(CIMultiDict(
+                    result._url = URL(fs_result["url"])
+                    result._real_url = URL(fs_result["url"])
+                    result.status = fs_result["status"]
+                    result._body = fs_result["response"].encode("utf-8")
+                    result._headers = CIMultiDictProxy(CIMultiDict(
                         fs_result["headers"]
                     ))
 
-            if 400 <= response.status < 500:
+            if 400 <= result.status < 500:
                 LOGGER.warning(
                     "%s request to %s returned with code %d",
-                    method, url, response.status
+                    method, url, result.status
                 )
                 LOGGER.debug(
                     "Request response for %s %s: %s",
-                    method, url, await response.text()
+                    method, url, await result.text()
                 )
 
-            return response
+            return result
 
         raise ClientError
 
