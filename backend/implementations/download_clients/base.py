@@ -20,7 +20,8 @@ from backend.base.files import extensionless_filepath
 from backend.base.helpers import Session, normalize_download_link_to_filename
 from backend.base.logging import LOGGER
 from backend.implementations.flaresolverr import FlareSolverr
-from backend.implementations.naming import generate_issue_name
+from backend.implementations.naming import (generate_issue_name,
+                                            same_name_indexing)
 from backend.implementations.volumes import Volume
 from backend.internals.server import QueueStatusEvent, WebSocket
 from backend.internals.settings import Settings
@@ -300,10 +301,15 @@ class BaseDirectDownload(Download):
 
     def _build_filename(self, response: Union[Response, None]) -> str:
         extension = self._extract_extension(response)
-        return join(
+        planned_name = join(
             self._download_folder,
             '_'.join(self._filename_body.split(sep)) + extension
         )
+        indexed_name = same_name_indexing(
+            self._download_folder,
+            {planned_name: planned_name}
+        )
+        return indexed_name[planned_name]
 
     def run(self) -> None:
         self._state = DownloadState.DOWNLOADING_STATE

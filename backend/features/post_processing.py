@@ -17,7 +17,7 @@ from backend.implementations.converters import extract_files_from_folder
 from backend.implementations.file_matching import scan_files
 from backend.implementations.file_processing import mass_process_files
 from backend.implementations.metadata_export import export_issues_metadata
-from backend.implementations.naming import mass_rename
+from backend.implementations.naming import mass_rename, same_name_indexing
 from backend.implementations.volumes import Volume
 from backend.internals.db import commit, get_db
 from backend.internals.db_models import FilesDB
@@ -109,6 +109,10 @@ class PostProcessingContext:
             folder,
             self.download.filename_body + extension
         )
+        file_dest = same_name_indexing(
+            folder,
+            {file_dest: file_dest}
+        )[file_dest]
         LOGGER.debug(
             f'Moving download to final destination: {self.download}, Dest: {file_dest}'
         )

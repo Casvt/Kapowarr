@@ -26,7 +26,7 @@ from backend.base.helpers import run_rar
 from backend.base.logging import LOGGER
 from backend.implementations.file_matching import scan_files
 from backend.implementations.matching import folder_extraction_filter
-from backend.implementations.naming import mass_rename
+from backend.implementations.naming import mass_rename, same_name_indexing
 from backend.implementations.volumes import Volume
 from backend.internals.db import commit
 from backend.internals.db_models import FilesDB
@@ -76,7 +76,7 @@ def extract_files_from_folder(
 
     # Move matching files to main folder and delete source folder
     # (including non-matching files).
-    result = []
+    renamings = {}
     for file in relevant_files:
         if file.endswith(FileConstants.IMAGE_EXTENSIONS):
             dest = join(
@@ -94,12 +94,14 @@ def extract_files_from_folder(
         dest = extensionless_filepath(dest) + recognize_extension(
             set_detected_extension(file)
         )
+        renamings[file] = dest
 
-        rename_file(file, dest)
-        result.append(dest)
+    indexed_renamings = same_name_indexing(volume_data.folder, renamings)
+    for before, after in indexed_renamings.items():
+        rename_file(before, after)
 
     delete_file_folder(source_folder)
-    return result
+    return list(indexed_renamings.values())
 
 
 # region Manager
