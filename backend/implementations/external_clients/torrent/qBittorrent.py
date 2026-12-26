@@ -224,7 +224,7 @@ class qBittorrent(BaseExternalClient):
                 'progress': round(torrent['progress'] * 100, 2),
                 'speed': torrent['dlspeed'],
                 'state': state,
-                'storage': None
+                'storage': torrent.get('content_path') or None
             }
 
         self.last_update = time()

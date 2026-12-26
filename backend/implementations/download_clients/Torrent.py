@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from asyncio import run
-from os.path import basename, join
+from os.path import basename, dirname, join
 from threading import Event
 from typing import Any, Dict, Tuple, Union
 
@@ -172,6 +172,14 @@ class TorrentDownload(ExternalDownload, BaseDirectDownload):
         self._progress = torrent_status['progress']
         self._speed = torrent_status['speed']
         self._size = torrent_status['size']
+        if torrent_status['storage']:
+            storage = RemoteMappings.remote_to_local(
+                self._external_client.id,
+                torrent_status['storage']
+            )
+            self._files = [storage]
+            self._download_folder = dirname(storage)
+
         if self.state not in (
             DownloadState.CANCELED_STATE,
             DownloadState.SHUTDOWN_STATE

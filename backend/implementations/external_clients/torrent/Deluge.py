@@ -131,7 +131,8 @@ class Deluge(BaseExternalClient):
         ssn = self._get_session()
 
         fields = [
-            'total_size', 'progress', 'download_payload_rate', 'state'
+            'total_size', 'progress', 'download_payload_rate', 'state',
+            'download_location'
         ]
         torrents = self.__api_request(
             ssn, self._base_url,
@@ -186,7 +187,7 @@ class Deluge(BaseExternalClient):
                 'progress': round(float(torrent.get('progress', 0)), 2),
                 'speed': speed,
                 'state': state,
-                'storage': None
+                'storage': torrent.get('download_location') or None
             }
 
         self.last_update = time()

@@ -175,7 +175,7 @@ class Transmission(BaseExternalClient):
 
         fields = [
             "hash_string", "total_size", "percent_done", "rate_download",
-            "status", "error", "error_string", "peers_getting_from_us"
+            "status", "error", "download_dir"
         ]
 
         torrents: Dict[str, Dict[str, Any]] = {
@@ -236,7 +236,7 @@ class Transmission(BaseExternalClient):
                 'progress': round(torrent["percent_done"] * 100.0, 2),
                 'speed': dlspeed,
                 'state': state,
-                'storage': None
+                'storage': torrent.get('download_dir') or None
             }
 
         self.last_update = time()
