@@ -9,7 +9,8 @@ from requests.exceptions import RequestException
 from backend.base.custom_exceptions import ClientNotWorking, CredentialInvalid
 from backend.base.definitions import (BrokenClientReason, Constants,
                                       DownloadState, DownloadType,
-                                      ExternalClientField as ECF)
+                                      ExternalClientField as ECF,
+                                      ExternalDownloadStatus)
 from backend.base.helpers import Session
 from backend.base.logging import LOGGER
 from backend.implementations.external_client_manager import (
@@ -39,7 +40,7 @@ class Deluge(BaseExternalClient):
 
         self._ssn: Union[Session, None] = None
         self.last_update: float = 0.0
-        self.statuses: Dict[str, Union[Dict[str, Any], None]] = {}
+        self.statuses: Dict[str, Union[ExternalDownloadStatus, None]] = {}
         self.fail_timestamps: Dict[str, Union[float, None]] = {}
         self.settings = Settings()
         return
@@ -184,7 +185,8 @@ class Deluge(BaseExternalClient):
                 'size': int(torrent.get('total_size', 0)),
                 'progress': round(float(torrent.get('progress', 0)), 2),
                 'speed': speed,
-                'state': state
+                'state': state,
+                'storage': None
             }
 
         self.last_update = time()
@@ -230,7 +232,10 @@ class Deluge(BaseExternalClient):
         self._update_statuses()
         return t_hash
 
-    def get_download(self, download_id: str) -> Union[Dict[str, Any], None]:
+    def get_download(
+        self,
+        download_id: str
+    ) -> Union[ExternalDownloadStatus, None]:
         if self.last_update + Constants.EXTERNAL_CLIENT_UPDATE_INTERVAL < time():
             self._update_statuses()
 

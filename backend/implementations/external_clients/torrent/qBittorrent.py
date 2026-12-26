@@ -8,7 +8,8 @@ from requests.exceptions import RequestException
 from backend.base.custom_exceptions import ClientNotWorking, CredentialInvalid
 from backend.base.definitions import (BrokenClientReason, Constants,
                                       DownloadState, DownloadType,
-                                      ExternalClientField as ECF)
+                                      ExternalClientField as ECF,
+                                      ExternalDownloadStatus)
 from backend.base.helpers import Session
 from backend.base.logging import LOGGER
 from backend.implementations.external_client_manager import (
@@ -57,7 +58,7 @@ class qBittorrent(BaseExternalClient):
         self.last_api_call: float = 0.0
         self.last_update: float = 0.0
 
-        self.statuses: Dict[str, Union[Dict[str, Any], None]] = {}
+        self.statuses: Dict[str, Union[ExternalDownloadStatus, None]] = {}
         self.fail_timestamps: Dict[str, Union[float, None]] = {}
         self.settings = Settings()
         return
@@ -222,7 +223,8 @@ class qBittorrent(BaseExternalClient):
                 'size': torrent['total_size'],
                 'progress': round(torrent['progress'] * 100, 2),
                 'speed': torrent['dlspeed'],
-                'state': state
+                'state': state,
+                'storage': None
             }
 
         self.last_update = time()
@@ -264,7 +266,10 @@ class qBittorrent(BaseExternalClient):
         self._update_statuses()
         return t_hash
 
-    def get_download(self, download_id: str) -> Union[Dict[str, Any], None]:
+    def get_download(
+        self,
+        download_id: str
+    ) -> Union[ExternalDownloadStatus, None]:
         if self.last_update + Constants.EXTERNAL_CLIENT_UPDATE_INTERVAL < time():
             self._update_statuses()
 

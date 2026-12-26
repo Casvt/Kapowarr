@@ -12,7 +12,8 @@ from requests.exceptions import RequestException
 from backend.base.custom_exceptions import ClientNotWorking, CredentialInvalid
 from backend.base.definitions import (BrokenClientReason, Constants,
                                       DownloadState, DownloadType,
-                                      ExternalClientField as ECF)
+                                      ExternalClientField as ECF,
+                                      ExternalDownloadStatus)
 from backend.base.helpers import Session
 from backend.base.logging import LOGGER
 from backend.implementations.external_client_manager import (
@@ -38,7 +39,7 @@ class SABnzbd(BaseExternalClient):
         super().__init__(client_id)
         self.ssn = Session()
         self.last_update: float = 0.0
-        self.statuses: Dict[str, Union[Dict[str, Any], None]] = {}
+        self.statuses: Dict[str, Union[ExternalDownloadStatus, None]] = {}
         return
 
     @staticmethod
@@ -248,7 +249,10 @@ class SABnzbd(BaseExternalClient):
         self._update_statuses()
         return nzo_id
 
-    def get_download(self, download_id: str) -> Union[Dict[str, Any], None]:
+    def get_download(
+        self,
+        download_id: str
+    ) -> Union[ExternalDownloadStatus, None]:
         if (
             download_id not in self.statuses
             or self.last_update + Constants.EXTERNAL_CLIENT_UPDATE_INTERVAL

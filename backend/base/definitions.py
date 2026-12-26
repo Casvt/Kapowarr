@@ -868,6 +868,14 @@ class ExternalDownloadClientData(TypedDict):
     category: Union[str, None]
 
 
+class ExternalDownloadStatus(TypedDict):
+    size: int
+    progress: float
+    speed: float
+    state: DownloadState
+    storage: Union[str, None]
+
+
 class ClientTestResult(TypedDict):
     success: bool
     description: Union[None, str]
@@ -1583,7 +1591,10 @@ class ExternalDownloadClient(ABC):
         ...
 
     @abstractmethod
-    def get_download(self, download_id: str) -> Union[Dict[str, Any], None]:
+    def get_download(
+        self,
+        download_id: str
+    ) -> Union[ExternalDownloadStatus, None]:
         """Get the information/status of a download.
 
         Args:
@@ -1594,7 +1605,7 @@ class ExternalDownloadClient(ABC):
             CredentialInvalid: Credentials are invalid.
 
         Returns:
-            Union[Dict[str, Any], None]: The status of the download or
+            Union[ExternalDownloadStatus, None]: The status of the download or
                 `None` if client deleted the download.
         """
         ...
