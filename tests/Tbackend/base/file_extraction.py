@@ -191,7 +191,10 @@ class extract_filename_data(unittest.TestCase):
                 {'series': 'Series', 'year': 2020, 'volume_number': 1, 'special_version': None, 'issue_number': 3.0, 'annual': False},
 
             'Notebook 5 (2020)':
-                {'series': 'Notebook', 'year': 2020, 'volume_number': 1, 'special_version': None, 'issue_number': 5.0, 'annual': False}
+                {'series': 'Notebook', 'year': 2020, 'volume_number': 1, 'special_version': None, 'issue_number': 5.0, 'annual': False},
+
+            'Dampyr 187 - Dartmoor (SBE 2015-10) [c2c 1a1 pscan heyjude] 1.0.cbr':
+                {'series': 'Dampyr', 'year': 2015, 'volume_number': 1, 'special_version': None, 'issue_number': 187.0, 'annual': False}
         }
         self.run_cases(cases)
 
