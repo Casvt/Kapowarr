@@ -124,7 +124,7 @@ class Constants:
     FS_API_BASE = "/v1"
     "The base endpoint of the FlareSolverr API"
 
-    FS_RESOLVE_TIMEOUT = 300 # seconds
+    FS_RESOLVE_TIMEOUT = 120 # seconds
     "Timeout for FlareSolverr to solve the challenge"
 
     MAX_CONCURRENT_FS_SESSIONS = 2
