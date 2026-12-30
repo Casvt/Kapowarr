@@ -114,6 +114,22 @@ def _validate_indexer_data(
 
             filtered_data[key.value] = str(value)
 
+        elif key == ICF.USERNAME:
+            if not isinstance(value, str) and value:
+                raise InvalidKeyValue(key.value, value)
+            filtered_data[key.value] = value
+
+        elif key == ICF.PASSWORD:
+            if not isinstance(value, str) and value:
+                raise InvalidKeyValue(key.value, value)
+            filtered_data[key.value] = value
+
+        elif key == ICF.SEARCH_SCOPE:
+            if not isinstance(value, str) and value:
+                raise InvalidKeyValue(key.value, value)
+            if value not in ('local', 'global', 'kad', 'all'):
+                raise InvalidKeyValue(key.value, value)
+
         else:
             assert_never(key)
 
@@ -150,6 +166,10 @@ class BaseIndexerClient(IndexerClient):
         if data["categories"] is not None:
             self._categories = CommaList(data["categories"])
 
+        self._username: Union[str, None] = data["username"]
+        self._password: Union[str, None] = data["password"]
+        self._search_scope: Union[str, None] = data["search_scope"]
+
         return
 
     def __init__(self, indexer_id: int) -> None:
@@ -159,7 +179,8 @@ class BaseIndexerClient(IndexerClient):
                 enabled,
                 title, url,
                 gc_service_preference, gc_avoid_large_downloads,
-                api_path, api_key, categories
+                api_path, api_key, categories,
+                username, password, search_scope
             FROM indexer_clients
             WHERE id = ?
             LIMIT 1;
@@ -183,7 +204,10 @@ class BaseIndexerClient(IndexerClient):
             'gc_avoid_large_downloads': self._gc_avoid_large_downloads,
             'api_path': self._api_path,
             'api_key': self._api_key,
-            'categories': self._categories
+            'categories': self._categories,
+            'username': self._username,
+            'password': self._password,
+            'search_scope': self._search_scope
         }
 
     def update_indexer(self, data: Mapping[str, Any]) -> None:
@@ -203,7 +227,10 @@ class BaseIndexerClient(IndexerClient):
                 gc_avoid_large_downloads = :gc_avoid_large_downloads,
                 api_path = :api_path,
                 api_key = :api_key,
-                categories = :categories
+                categories = :categories,
+                username = :username,
+                password = :password,
+                search_scope = :search_scope
             WHERE id = :id;
             """,
             {
@@ -468,13 +495,15 @@ class IndexerClients:
                 download_type, client_type,
                 title, url,
                 gc_service_preference, gc_avoid_large_downloads,
-                api_path, api_key, categories
+                api_path, api_key, categories,
+                username, password, search_scope
             ) VALUES (
                 :enabled,
                 :download_type, :client_type,
                 :title, :url,
                 :gc_service_preference, :gc_avoid_large_downloads,
-                :api_path, :api_key, :categories
+                :api_path, :api_key, :categories,
+                :username, :password, :search_scope
             );
             """,
             filtered_data

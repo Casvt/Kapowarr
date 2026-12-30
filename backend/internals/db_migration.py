@@ -1348,3 +1348,14 @@ def _migrate_add_download_client_category() -> None:
     )
 
     return
+
+
+@DatabaseMigrationHandler.register_handler(54)
+def _migrate_add_edonkey_indexer_fields() -> None:
+    get_db().executescript("""
+        ALTER TABLE indexer_clients ADD COLUMN username VARCHAR(255);
+        ALTER TABLE indexer_clients ADD COLUMN password VARCHAR(255);
+        ALTER TABLE indexer_clients ADD COLUMN search_scope VARCHAR(10);
+    """)
+
+    return

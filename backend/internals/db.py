@@ -476,7 +476,11 @@ CREATE TABLE IF NOT EXISTS indexer_clients(
 
     api_path VARCHAR(255),
     api_key VARCHAR(255),
-    categories VARCHAR(255)
+    categories VARCHAR(255),
+
+    username VARCHAR(255),
+    password VARCHAR(255),
+    search_scope VARCHAR(10)
 );
 CREATE TABLE IF NOT EXISTS external_download_clients(
     id INTEGER PRIMARY KEY,

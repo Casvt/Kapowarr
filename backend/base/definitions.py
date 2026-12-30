@@ -527,6 +527,7 @@ class DownloadType(BaseEnum):
     DDL = 1
     TORRENT = 2
     USENET = 3
+    EDONKEY_KADEMLIA = 4
 
 
 class IndexerClientField(BaseEnum):
@@ -556,6 +557,17 @@ class IndexerClientField(BaseEnum):
     API_KEY = "api_key"
 
     CATEGORIES = "categories"
+
+    # DDunlimited
+    USERNAME = "username"
+
+    PASSWORD = "password"
+
+    SEARCH_SCOPE = "search_scope"
+    """
+    Whether to perform a local eDonkey search, global eDonkey search, Kademlia
+    search or 'all' (global eDonkey with Kademlia)
+    """
 
 
 class SearchAction(BaseEnum):
@@ -721,6 +733,9 @@ class IndexerClientData(TypedDict):
     api_path: Union[str, None]
     api_key: Union[str, None]
     categories: Union['CommaList', None]
+    username: Union[str, None]
+    password: Union[str, None]
+    search_scope: Union[str, None]
 
 
 class SearchQuery(TypedDict):

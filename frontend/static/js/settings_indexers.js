@@ -161,6 +161,40 @@ function createCategoriesInput(inputId) {
 	return row;
 }
 
+function createUsernameInput(inputId) {
+	const row = document.createElement('tr');
+	const header = document.createElement('th');
+	const label = document.createElement('label');
+	label.innerText = 'Username';
+	label.setAttribute('for', inputId);
+	header.appendChild(label);
+	row.appendChild(header)
+	const container = document.createElement('td');
+	const input = document.createElement('input');
+	input.type = 'text'
+	input.id = inputId;
+	container.appendChild(input);
+	row.appendChild(container);
+	return row;
+}
+
+function createPasswordInput(inputId) {
+	const row = document.createElement('tr');
+	const header = document.createElement('th');
+	const label = document.createElement('label');
+	label.innerText = 'Password';
+	label.setAttribute('for', inputId);
+	header.appendChild(label);
+	row.appendChild(header)
+	const container = document.createElement('td');
+	const input = document.createElement('input');
+	input.type = 'password'
+	input.id = inputId;
+	container.appendChild(input);
+	row.appendChild(container);
+	return row;
+}
+
 function loadEditIndexer(apiKey, indexerId) {
 	const form = document.querySelector('#edit-indexer-form tbody');
 	form.dataset.id = indexerId;
@@ -221,6 +255,18 @@ function loadEditIndexer(apiKey, indexerId) {
 			form.appendChild(categoriesInput)
 		}
 
+		if (clientOptions.includes("username")) {
+			const usernameInput = createUsernameInput("edit-username-input")
+			usernameInput.querySelector("input").value = clientData.result.username
+			form.appendChild(usernameInput)
+		}
+
+		if (clientOptions.includes("password")) {
+			const passwordInput = createPasswordInput("edit-password-input")
+			passwordInput.querySelector("input").value = clientData.result.password
+			form.appendChild(passwordInput)
+		}
+
 		showWindow('edit-indexer-window');
 	});
 };
@@ -252,7 +298,9 @@ function saveEditIndexer() {
 				gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
 				api_path: form.querySelector("#edit-api-path-input")?.value,
 				api_key: form.querySelector("#edit-api-key-input")?.value,
-				categories: cat
+				categories: cat,
+				username: form.querySelector("#edit-username-input")?.value,
+				password: form.querySelector("#edit-password-input")?.value
 			};
 			sendAPI('PUT', `/indexers/${indexerId}`, apiKey, {}, data)
 			.then(() => {
@@ -289,7 +337,9 @@ async function testEditIndexer(apiKey) {
 		gc_avoid_large_downloads: form.querySelector('#edit-gc-avoid-input')?.checked ?? null,
 		api_path: form.querySelector("#edit-api-path-input")?.value,
 		api_key: form.querySelector("#edit-api-key-input")?.value,
-		categories: cat
+		categories: cat,
+		username: form.querySelector("#edit-username-input")?.value,
+		password: form.querySelector("#edit-password-input")?.value
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
@@ -369,6 +419,12 @@ function loadAddIndexer(apiKey, downloadType, clientType) {
 		if (clientOptions.required_tokens.includes("categories"))
 			form.appendChild(createCategoriesInput("add-cat-input"))
 
+		if (clientOptions.required_tokens.includes("username"))
+			form.appendChild(createUsernameInput("add-username-input"))
+
+		if (clientOptions.required_tokens.includes("password"))
+			form.appendChild(createPasswordInput("add-password-input"))
+
 		showWindow('add-indexer-window');
 	});
 };
@@ -404,7 +460,9 @@ function saveAddIndexer() {
 				gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
 				api_path: form.querySelector("#add-api-path-input")?.value,
 				api_key: form.querySelector("#add-api-key-input")?.value,
-				categories: cat
+				categories: cat,
+				username: form.querySelector("#add-username-input")?.value,
+				password: form.querySelector("#add-password-input")?.value
 			};
 			sendAPI('POST', '/indexers', apiKey, {}, data)
 			.then(() => {
@@ -450,7 +508,9 @@ async function testAddIndexer(apiKey) {
 		gc_avoid_large_downloads: form.querySelector('#add-gc-avoid-input')?.checked ?? null,
 		api_path: form.querySelector("#add-api-path-input")?.value,
 		api_key: form.querySelector("#add-api-key-input")?.value,
-		categories: cat
+		categories: cat,
+		username: form.querySelector("#add-username-input")?.value,
+		password: form.querySelector("#add-password-input")?.value
 	};
 
 	return await sendAPI('POST', '/indexers/test', apiKey, {}, data)
@@ -471,7 +531,8 @@ async function testAddIndexer(apiKey) {
 const typeToList = {
 	1: document.querySelector("#ddl-indexer-list"),
 	2: document.querySelector("#torrent-indexer-list"),
-	3: document.querySelector("#usenet-indexer-list")
+	3: document.querySelector("#usenet-indexer-list"),
+	4: document.querySelector("#edonkey-indexer-list")
 };
 
 function loadIndexers(apiKey) {
