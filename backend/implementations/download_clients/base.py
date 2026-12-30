@@ -176,7 +176,7 @@ class BaseDirectDownload(Download):
         self._download_thread = None
         self._download_folder = settings.download_folder
 
-        self._ssn = Session()
+        self._ssn = Session(root_url_to_fs=True)
 
         # Create and fetch pure link to extract last info
         # This can fail if the link is broken, so do before other

@@ -4,20 +4,17 @@ from __future__ import annotations
 
 from asyncio import Semaphore
 from time import time
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Tuple, Union
+from typing import Any, Dict, Mapping, Tuple, Union
 from urllib.parse import urlparse
 
 from aiohttp import ClientError
 from requests import RequestException
 
 from backend.base.definitions import Constants, ProxyType, StatusType
-from backend.base.helpers import Session
+from backend.base.helpers import AsyncSession, Session
 from backend.base.logging import LOGGER
 from backend.internals.settings import Settings
 from backend.internals.status import StatusHandlers
-
-if TYPE_CHECKING:
-    from backend.base.helpers import AsyncSession
 
 
 class FSCache:
@@ -72,8 +69,9 @@ class FSCache:
 
 
 class FlareSolverr:
-    def __init__(self) -> None:
+    def __init__(self, root_url_to_fs: bool) -> None:
         settings = Settings().sv
+        self.root_url_to_fs = root_url_to_fs
         self.session_semaphore: Union[Semaphore, None] = None
 
         self.base_url = settings.flaresolverr_base_url or None
@@ -204,14 +202,19 @@ class FlareSolverr:
             StatusHandlers().report(StatusType.CF_CHALLENGE_WITH_NO_FS, '')
             return False
 
-        url_parts = urlparse(url)
+        if self.root_url_to_fs:
+            url_parts = urlparse(url)
+            url_to_fs = f"{url_parts.scheme}://{url_parts.netloc}/"
+        else:
+            url_to_fs = url
+
         try:
             with Session(retry=False) as session:
                 result = self.__api_request(
                     self.base_url, session,
                     {
                         'cmd': 'request.get',
-                        'url': f"{url_parts.scheme}://{url_parts.netloc}/",
+                        'url': url_to_fs,
                         'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
                         **(self.proxy_data or {})
                     }
@@ -255,7 +258,12 @@ class FlareSolverr:
                 Constants.MAX_CONCURRENT_FS_SESSIONS
             )
 
-        url_parts = urlparse(url)
+        if self.root_url_to_fs:
+            url_parts = urlparse(url)
+            url_to_fs = f"{url_parts.scheme}://{url_parts.netloc}/"
+        else:
+            url_to_fs = url
+
         try:
             async with self.session_semaphore, \
                 AsyncSession(retry=False) as session:
@@ -263,7 +271,7 @@ class FlareSolverr:
                     self.base_url, session,
                     {
                         'cmd': 'request.get',
-                        'url': f"{url_parts.scheme}://{url_parts.netloc}/",
+                        'url': url_to_fs,
                         'maxTimeout': Constants.FS_RESOLVE_TIMEOUT * 1000,
                         **(self.proxy_data or {})
                     }

@@ -51,7 +51,7 @@ class TorznabPrepper(DownloadPrepper):
     def get_downloads(self) -> List[Download]:
         if not self.link.startswith("magnet:?"):
             # HTTP link that redirects to magnet link
-            with Session() as session:
+            with Session(root_url_to_fs=True) as session:
                 response = session.get(
                     self.link,
                     stream=True,

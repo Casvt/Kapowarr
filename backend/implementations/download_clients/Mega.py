@@ -822,7 +822,7 @@ class Mega(MegaABC):
             while tries_left > 0:
                 tries_left -= 1
 
-                with Session().get(
+                with Session(root_url_to_fs=True).get(
                     f'{self.pure_link}/{size_downloaded}-',
                     stream=True
                 ).raw as r:
@@ -1038,7 +1038,7 @@ class MegaFolder(MegaABC):
                     while tries_left > 0:
                         tries_left -= 1
 
-                        with Session().get(
+                        with Session(root_url_to_fs=True).get(
                             f'{self.pure_link}/{file_size_downloaded}-',
                             stream=True
                         ).raw as r:

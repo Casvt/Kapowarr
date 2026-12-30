@@ -380,7 +380,7 @@ async def _purify_link(
         # Direct magnet link
         return link, DownloadClientIdentifier.TORRENT
 
-    async with AsyncSession() as session:
+    async with AsyncSession(root_url_to_fs=True) as session:
         r = await session.get(link)
 
     url = str(r.real_url)

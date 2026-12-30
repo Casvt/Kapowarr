@@ -1153,12 +1153,16 @@ class Session(RSession):
     or any other `requests.exceptions.RequestException`.
     """
 
-    def __init__(self, retry: bool = True) -> None:
+    def __init__(
+        self,
+        retry: bool = True,
+        root_url_to_fs: bool = False
+    ) -> None:
         from backend.implementations.flaresolverr import FlareSolverr
 
         super().__init__()
 
-        self.fs = FlareSolverr()
+        self.fs = FlareSolverr(root_url_to_fs)
 
         if retry:
             retries = init_urllib_retry(
@@ -1243,7 +1247,11 @@ class AsyncSession(ClientSession):
     `aiohttp.client_exceptions.ClientError`.
     """
 
-    def __init__(self, retry: bool = True) -> None:
+    def __init__(
+        self,
+        retry: bool = True,
+        root_url_to_fs: bool = False
+    ) -> None:
         from backend.implementations.flaresolverr import FlareSolverr
 
         super().__init__(
@@ -1256,7 +1264,7 @@ class AsyncSession(ClientSession):
         )
 
         self.retry = retry
-        self.fs = FlareSolverr()
+        self.fs = FlareSolverr(root_url_to_fs)
 
         return
 
