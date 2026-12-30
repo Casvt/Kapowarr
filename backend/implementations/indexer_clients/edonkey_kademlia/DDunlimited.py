@@ -114,7 +114,7 @@ class DDunlimitedIndexer(BaseIndexerClient):
         return self.series_list
 
     async def search(self, query: SearchQuery) -> QueryResult:
-        # await self._get_session()
+        await self._get_session()
         series_list = await self._get_series_list()
         queried_series = extract_filename_data(query['query'])['series']
 
